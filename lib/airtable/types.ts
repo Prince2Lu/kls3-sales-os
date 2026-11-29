@@ -47,6 +47,9 @@ export interface AirtableCompanyFields {
   'Company Size'?: string
   LinkedIn?: string
   Notes?: string
+  Archived?: boolean // Trello #22: logical archive, history kept
+  'Archived At'?: string
+  'Archived By'?: string
   'Created At': string
   'Updated At': string
 }
@@ -64,6 +67,9 @@ export interface AirtableContactFields {
   LinkedIn?: string
   Notes?: string
   'Import Batch'?: string[]
+  Archived?: boolean // Trello #22: logical archive, history kept
+  'Archived At'?: string
+  'Archived By'?: string
   'Created At': string
   'Updated At': string
 }

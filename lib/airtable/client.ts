@@ -1437,6 +1437,46 @@ async function deleteRecord(tableName: string, recordId: string): Promise<void> 
   await handleAirtableResponse<{ deleted: boolean; id: string }>(response)
 }
 
+// Trello #22: logical archive of companies and contacts (history kept).
+export interface ArchiveStateInput {
+  archived: boolean
+  archivedAt: string | null
+  archivedBy: string | null
+}
+
+function archiveFields(input: ArchiveStateInput) {
+  return {
+    Archived: input.archived,
+    // null clears the field in Airtable on restore
+    'Archived At': input.archivedAt as string | undefined,
+    'Archived By': (input.archivedBy ?? '') as string,
+    'Updated At': new Date().toISOString(),
+  }
+}
+
+export async function setCompanyArchiveState(id: string, input: ArchiveStateInput): Promise<void> {
+  await updateRecord<AirtableCompanyFields>(TABLE_NAMES.COMPANIES, id, archiveFields(input))
+}
+
+export async function setContactArchiveState(id: string, input: ArchiveStateInput): Promise<void> {
+  await updateRecord<AirtableContactFields>(TABLE_NAMES.CONTACTS, id, archiveFields(input))
+}
+
+/** Non-empty linked-record fields of a record (used to allow a hard delete only without dependencies). */
+export async function getLinkedFieldCounts(
+  table: 'COMPANIES' | 'CONTACTS',
+  id: string,
+  fieldNames: readonly string[]
+): Promise<Record<string, number>> {
+  const record = await fetchRecordById<Record<string, unknown>>(TABLE_NAMES[table], id)
+  const counts: Record<string, number> = {}
+  for (const name of fieldNames) {
+    const value = record.fields[name]
+    if (Array.isArray(value) && value.length > 0) counts[name] = value.length
+  }
+  return counts
+}
+
 export async function deleteCompany(id: string): Promise<void> {
   await deleteRecord(TABLE_NAMES.COMPANIES, id)
 }

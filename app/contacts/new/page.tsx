@@ -1,5 +1,6 @@
 // Contact creation page (Phase 2.5 bugfix)
 
+import { activeOnly } from '@/lib/crm/archive-rules'
 import { getCompanies, getBusinessLines } from '@/lib/airtable'
 import { ContactForm } from '../contact-form'
 import Link from 'next/link'
@@ -13,7 +14,7 @@ export default async function NewContactPage({
 }: NewContactPageProps) {
   const params = await searchParams
   const [companies, businessLines] = await Promise.all([
-    getCompanies(),
+    getCompanies().then(activeOnly), // Trello #22: archived hidden
     getBusinessLines(),
   ])
 
