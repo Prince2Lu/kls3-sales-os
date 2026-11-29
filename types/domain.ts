@@ -189,7 +189,8 @@ export interface Contact {
   businessLineIds: string[] // Linked records to BUSINESS_LINES (optional segmentation)
   jobTitle: string | null
   email: string | null
-  phone: string | null
+  phone: string | null // professional number
+  personalPhone: string | null // Trello #28
   decisionMaker: boolean
   linkedin: string | null
   notes: string | null

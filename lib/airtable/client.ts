@@ -934,6 +934,7 @@ export interface CreateContactInput {
   jobTitle?: string
   email?: string
   phone?: string
+  personalPhone?: string
   decisionMaker?: boolean
   linkedin?: string
   notes?: string
@@ -953,6 +954,7 @@ export async function createContact(
     'Job Title': input.jobTitle,
     Email: input.email,
     Phone: input.phone,
+    'Personal Phone': input.personalPhone || undefined,
     'Decision Maker': input.decisionMaker,
     LinkedIn: input.linkedin,
     Notes: input.notes,
@@ -987,6 +989,7 @@ export async function updateContact(
   if (input.jobTitle !== undefined) fields['Job Title'] = input.jobTitle
   if (input.email !== undefined) fields.Email = input.email
   if (input.phone !== undefined) fields.Phone = input.phone
+  if (input.personalPhone !== undefined) fields['Personal Phone'] = input.personalPhone
   if (input.decisionMaker !== undefined) fields['Decision Maker'] = input.decisionMaker
   if (input.linkedin !== undefined) fields.LinkedIn = input.linkedin
   if (input.notes !== undefined) fields.Notes = input.notes

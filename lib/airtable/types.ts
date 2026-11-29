@@ -62,6 +62,7 @@ export interface AirtableContactFields {
   'Job Title'?: string
   Email?: string
   Phone?: string
+  'Personal Phone'?: string // Trello #28: personal number, Phone stays the professional one
   'Decision Maker'?: boolean
   LinkedIn?: string
   Notes?: string
