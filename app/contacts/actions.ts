@@ -17,6 +17,7 @@ export interface CreateContactInput {
   jobTitle?: string
   email?: string
   phone?: string
+  personalPhone?: string
   decisionMaker?: boolean
   linkedin?: string
   notes?: string
@@ -32,6 +33,7 @@ export async function createContactAction(input: CreateContactInput) {
       jobTitle: input.jobTitle,
       email: input.email,
       phone: input.phone,
+      personalPhone: input.personalPhone,
       decisionMaker: input.decisionMaker,
       linkedin: input.linkedin,
       notes: input.notes,
@@ -65,6 +67,7 @@ export async function updateContactAction(
       jobTitle: input.jobTitle,
       email: input.email,
       phone: input.phone,
+      personalPhone: input.personalPhone,
       decisionMaker: input.decisionMaker,
       linkedin: input.linkedin,
       notes: input.notes,

@@ -140,6 +140,15 @@ export function FocusProspectView({ item, onComplete, onSkip }: FocusProspectVie
               </div>
             )}
 
+            {!contact?.phone && contact?.personalPhone && (
+              <div>
+                <div className="text-xs text-text-muted uppercase tracking-wide mb-1">
+                  Téléphone (perso)
+                </div>
+                <div className="text-accent font-medium text-lg">{contact.personalPhone}</div>
+              </div>
+            )}
+
             {contact?.email && (
               <div>
                 <div className="text-xs text-text-muted uppercase tracking-wide mb-1">

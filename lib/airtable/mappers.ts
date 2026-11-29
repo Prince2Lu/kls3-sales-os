@@ -144,6 +144,7 @@ export function mapContact(
     jobTitle: fields['Job Title'] ?? null,
     email: fields.Email ?? null,
     phone: fields.Phone ?? null,
+    personalPhone: fields['Personal Phone'] ?? null,
     decisionMaker: fields['Decision Maker'] ?? false,
     linkedin: fields.LinkedIn ?? null,
     notes: fields.Notes ?? null,

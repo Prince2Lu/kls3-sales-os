@@ -207,10 +207,9 @@ export function ColdCallBoard({
             return true
           }
 
-          // Search contact phone
-          if (contact.phone) {
-            const phoneNormalized = normalizePhoneForSearch(contact.phone)
-            if (phoneNormalized.includes(searchPhone)) {
+          // Search contact phones (professional and personal, Trello #28)
+          for (const contactPhone of [contact.phone, contact.personalPhone]) {
+            if (contactPhone && normalizePhoneForSearch(contactPhone).includes(searchPhone)) {
               return true
             }
           }
