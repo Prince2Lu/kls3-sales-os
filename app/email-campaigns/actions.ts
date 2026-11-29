@@ -1,5 +1,6 @@
 'use server'
 
+import { assertBusinessLineInScope } from '@/lib/auth/business-line-scope-server'
 import { revalidatePath } from 'next/cache'
 import {
   createActivity, createEmailCampaign, createEmailRecipient, createTask, getActivities, getBusinessLineByCode, getColdCallTargets, getCompanies, getContacts, getEmailCampaigns,
@@ -185,6 +186,11 @@ export async function markCampaignReplyAction(recipientId: string) {
   }
 
   const campaign = await getEmailCampaignById(recipient.campaignId)
+  try {
+    await assertBusinessLineInScope(campaign.businessLineId)
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : 'Accès refusé.' }
+  }
   const { target } = await findOrCreateProspectingTarget({
     companyId: recipient.companyId,
     contactId: recipient.contactId,

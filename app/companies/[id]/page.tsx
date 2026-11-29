@@ -18,6 +18,8 @@ import { SectionLabel } from '@/components/ui/section-label'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { getCurrentOwner } from '@/lib/utils/current-owner'
+import { currentBusinessLineScope } from '@/lib/auth/business-line-scope-server'
+import { scopeCrmData } from '@/lib/auth/business-line-scope'
 import { AddToProspectingButton } from './add-to-prospecting-button'
 import { CompanyContactSalesActions } from './company-contact-sales-actions'
 import { ContactWorkActions } from '@/components/crm/contact-work-actions'
@@ -34,7 +36,9 @@ export default async function CompanyPage({ params }: CompanyPageProps) {
 
   try {
     const company = await getCompanyById(id)
-    const [
+    // Business Line scope of the signed-in user (Trello #4): a direct link must not show other lines
+    const scope = await currentBusinessLineScope()
+    let [
       contacts,
       opportunities,
       businessLines,
@@ -53,6 +57,9 @@ export default async function CompanyPage({ params }: CompanyPageProps) {
       getActivities(),
       getTasks(),
     ])
+    ;({ opportunities, activities, tasks, businessLines, coldCallTargets: prospectingTargets } = scopeCrmData(scope, {
+      opportunities, activities, tasks, businessLines, coldCallTargets: prospectingTargets,
+    }))
 
     const activeProspectingStatuses = new Set([
       'À appeler',
