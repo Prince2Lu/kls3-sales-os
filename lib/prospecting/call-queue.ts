@@ -58,8 +58,11 @@ function parisTime(value: string): string {
   return new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: '2-digit', minute: '2-digit' }).format(new Date(value))
 }
 
-function frenchDate(value: string): string {
-  return new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'short' }).format(new Date(value))
+function frenchDate(value: string | null | undefined): string {
+  const date = value ? new Date(value) : null
+  // A missing or invalid date must never crash Prospection.
+  if (!date || Number.isNaN(date.getTime())) return 'date inconnue'
+  return new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'short' }).format(date)
 }
 
 function daysBetween(from: string, now: Date): number {
@@ -94,10 +97,10 @@ export function buildCallQueue(input: {
 
     const calls = input.activities
       .filter((activity) => activity.coldCallTargetId === target.id && activity.type === 'CALL')
-      .sort((a, b) => b.date.localeCompare(a.date))
+      .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))
     const lastContact = input.activities
       .filter((activity) => activity.coldCallTargetId === target.id)
-      .sort((a, b) => b.date.localeCompare(a.date))[0] ?? null
+      .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))[0] ?? null
 
     // A dated follow-up decides on its own: overdue, today, or not yet.
     if (nextTask?.dueAt) {
@@ -135,7 +138,7 @@ export function buildCallQueue(input: {
     }
 
     if (!calls.length) {
-      items.push(item(target, 'NEVER_CALLED', `En prospection depuis le ${frenchDate(target.createdAt)}`, target.createdAt, null))
+      items.push(item(target, 'NEVER_CALLED', target.createdAt ? `En prospection depuis le ${frenchDate(target.createdAt)}` : 'Jamais appelé', target.createdAt, null))
       continue
     }
 
@@ -145,12 +148,12 @@ export function buildCallQueue(input: {
 
   return items.sort((a, b) =>
     CALL_QUEUE_RULES[a.rule].order - CALL_QUEUE_RULES[b.rule].order ||
-    a.sortDate.localeCompare(b.sortDate) ||
+    (a.sortDate ?? '').localeCompare(b.sortDate ?? '') ||
     a.targetId.localeCompare(b.targetId))
 }
 
 function item(target: ColdCallTarget, rule: CallQueueRule, reason: string, sortDate: string, taskId: string | null): CallQueueItem {
-  return { targetId: target.id, rule, label: CALL_QUEUE_RULES[rule].label, reason, sortDate, taskId }
+  return { targetId: target.id, rule, label: CALL_QUEUE_RULES[rule].label, reason, sortDate: sortDate ?? '', taskId }
 }
 
 /** Most recent signal first while the queue sorts ascending. */
