@@ -6,6 +6,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { loadRelationshipDetail } from '../actions'
+import { getColdCallTargets, getOpportunities } from '@/lib/airtable'
+import { currentBusinessLineScope } from '@/lib/auth/business-line-scope-server'
+import { scopeCrmData } from '@/lib/auth/business-line-scope'
 
 interface RelationshipPageProps {
   params: Promise<{ id: string }>
@@ -20,7 +23,19 @@ export default async function RelationshipPage({ params }: RelationshipPageProps
     notFound()
   }
 
-  const { relationship, contact, company, activities, tasks, introducedOpportunities } = result.data
+  const { relationship, contact, company } = result.data
+  let { activities, tasks, introducedOpportunities } = result.data
+
+  // Business Line scope of the signed-in user (Trello #4): a direct link must not show other lines
+  const scope = await currentBusinessLineScope()
+  if (!scope.all) {
+    const [opportunities, coldCallTargets] = await Promise.all([
+      getOpportunities(),
+      getColdCallTargets({ includeArchived: true }),
+    ])
+    ;({ activities, tasks } = scopeCrmData(scope, { activities, tasks, opportunities, coldCallTargets }))
+    ;({ opportunities: introducedOpportunities } = scopeCrmData(scope, { opportunities: introducedOpportunities }))
+  }
 
   // Filter open tasks
   const openTasks = tasks.filter(t => t.status === 'TODO')

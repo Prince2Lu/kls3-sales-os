@@ -680,6 +680,15 @@ await test('admin "Ajouter un commercial": checks input, unique email and name, 
   const pwd = newUser.temporaryPassword(new Uint8Array(12).map((_, i) => i * 37))
   assert.equal(pwd.length, 12); assert.doesNotMatch(pwd, /[0O1l]/)
 })
+await test('BL scope on direct links: company and relationship pages, reply marking (#4 QA)', async () => {
+  const { readFileSync } = await import('node:fs')
+  for (const file of ['app/companies/[id]/page.tsx', 'app/relationships/[id]/page.tsx', 'app/contacts/[id]/page.tsx']) {
+    const source = readFileSync(file, 'utf8')
+    assert.match(source, /currentBusinessLineScope\(\)/, file)
+    assert.match(source, /scopeCrmData\(scope/, file)
+  }
+  assert.match(readFileSync('app/email-campaigns/actions.ts', 'utf8'), /assertBusinessLineInScope\(campaign\.businessLineId\)/)
+})
 const prospectingMappers = await load('lib/airtable/mappers.ts')
 await test('Prospection opens when imported targets have no Created At / Updated At', () => {
   const target = prospectingMappers.mapColdCallTarget({ id: 'recImported', createdTime: '2026-11-24T10:31:11.000Z', fields: {
