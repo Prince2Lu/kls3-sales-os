@@ -2,7 +2,7 @@
 
 'use server'
 
-import { createTask } from '@/lib/airtable'
+import { createTask, getTaskById, updateTask } from '@/lib/airtable'
 import { getCurrentOwner } from '@/lib/utils/current-owner'
 import { revalidateCrmContext } from './crm-revalidation'
 import type { TaskType, Priority } from '@/types/domain'
@@ -59,5 +59,24 @@ export async function createManualTask(data: {
       success: false,
       error: error instanceof Error ? error.message : 'Unknown error',
     }
+  }
+}
+
+/**
+ * Trello #46: move a TODO task to another date/time from the Planning.
+ * Only the due date changes: no Activity, no Opportunity, no stage change.
+ */
+export async function rescheduleTaskAction(taskId: string, dueAt: string) {
+  try {
+    await getCurrentOwner()
+    if (!Number.isFinite(Date.parse(dueAt))) return { success: false, error: 'Date invalide.' }
+    const task = await getTaskById(taskId)
+    if (task.status !== 'TODO') return { success: false, error: 'Seule une tâche à faire peut être replanifiée.' }
+    await updateTask(taskId, { dueAt })
+    await revalidateCrmContext()
+    return { success: true }
+  } catch (error) {
+    console.error('Error rescheduling task:', error instanceof Error ? error.message : error)
+    return { success: false, error: 'Impossible de replanifier la tâche.' }
   }
 }

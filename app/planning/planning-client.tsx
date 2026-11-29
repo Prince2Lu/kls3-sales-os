@@ -2,11 +2,16 @@
 
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import type { Owner, Priority, TaskType } from '@/types/domain'
 import { getFrenchTaskType } from '@/lib/utils/french-labels'
+import { matchesPlanningFilters, NO_BUSINESS_LINE, parisDateTimeParts } from '@/lib/utils/planning-filters'
+import { createISOFromParisDateTime } from '@/lib/utils/timezone'
+import { rescheduleTaskAction } from '@/lib/actions/task-actions'
+import { Card } from '@/components/ui/card'
 
 type ViewMode = 'week' | 'month'
 type OwnerFilter = 'ALL' | Owner
@@ -106,8 +111,16 @@ function itemLabel(item: PlanningItem) {
   return item.companyName ? `${type} — ${item.companyName}` : type
 }
 
-function ItemCard({ item, compact = false }: { item: PlanningItem; compact?: boolean }) {
-  return (
+function ItemCard({
+  item,
+  compact = false,
+  onReschedule,
+}: {
+  item: PlanningItem
+  compact?: boolean
+  onReschedule?: (item: PlanningItem) => void
+}) {
+  const link = (
     <Link
       href={item.href}
       className="block rounded-lg border border-border bg-card p-2 hover:border-accent/50 transition-colors"
@@ -134,6 +147,91 @@ function ItemCard({ item, compact = false }: { item: PlanningItem; compact?: boo
       )}
     </Link>
   )
+  if (compact || !onReschedule) return link
+  return (
+    <div className="space-y-1">
+      {link}
+      <button
+        type="button"
+        onClick={() => onReschedule(item)}
+        className="text-[11px] text-accent hover:underline px-1"
+      >
+        Replanifier
+      </button>
+    </div>
+  )
+}
+
+function RescheduleModal({
+  item,
+  onClose,
+  onDone,
+}: {
+  item: PlanningItem
+  onClose: () => void
+  onDone: () => void
+}) {
+  const initial = parisDateTimeParts(item.dueAt)
+  const [date, setDate] = useState(initial.date)
+  const [time, setTime] = useState(initial.time)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+
+  function shift(days: number) {
+    const base = new Date(createISOFromParisDateTime(date, time))
+    base.setDate(base.getDate() + days)
+    setDate(parisDateTimeParts(base.toISOString()).date)
+  }
+
+  async function save(event: React.FormEvent) {
+    event.preventDefault()
+    if (pending) return
+    if (!date) { setError('Date obligatoire.'); return }
+    setPending(true); setError('')
+    try {
+      const result = await rescheduleTaskAction(item.id, createISOFromParisDateTime(date, time || undefined))
+      if (!result.success) { setError(result.error || 'Impossible de replanifier.'); return }
+      onDone()
+    } catch {
+      setError('Impossible de replanifier. Réessayez.')
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 modal-backdrop z-50 flex items-center justify-center p-4">
+      <Card className="max-w-md w-full p-4 sm:p-6 space-y-4">
+        <form onSubmit={save} className="space-y-4">
+          <div>
+            <h3 className="text-lg font-bold font-syne">Replanifier</h3>
+            <p className="text-xs text-text-muted mt-1">{itemLabel(item)}</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" size="sm" variant="ghost" onClick={() => shift(1)}>+1 jour</Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => shift(7)}>+1 semaine</Button>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="reschedule-date" className="block text-sm font-medium mb-1">Date</label>
+              <input id="reschedule-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required
+                className="w-full px-3 py-2 bg-card border border-border rounded-md text-sm" />
+            </div>
+            <div>
+              <label htmlFor="reschedule-time" className="block text-sm font-medium mb-1">Heure</label>
+              <input id="reschedule-time" type="time" value={time} onChange={(e) => setTime(e.target.value)}
+                className="w-full px-3 py-2 bg-card border border-border rounded-md text-sm" />
+            </div>
+          </div>
+          {error && <p role="alert" className="text-sm text-red-500">{error}</p>}
+          <div className="flex justify-end gap-2">
+            <Button type="button" size="sm" variant="ghost" onClick={onClose} disabled={pending}>Annuler</Button>
+            <Button type="submit" size="sm" disabled={pending}>{pending ? 'Enregistrement…' : 'Enregistrer'}</Button>
+          </div>
+        </form>
+      </Card>
+    </div>
+  )
 }
 
 export function PlanningClient({ items }: PlanningClientProps) {
@@ -146,16 +244,25 @@ export function PlanningClient({ items }: PlanningClientProps) {
     [items]
   )
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('ALL')
+  // Trello #46: Business Line filter, built from the lines present in the planning
+  const [businessLineFilter, setBusinessLineFilter] = useState<string>('ALL')
+  const planningBusinessLines = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const item of items) {
+      if (item.businessLineId) map.set(item.businessLineId, item.businessLineName || item.businessLineId)
+    }
+    return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1], 'fr'))
+  }, [items])
+  const hasItemsWithoutBusinessLine = useMemo(() => items.some((item) => !item.businessLineId), [items])
+  const router = useRouter()
+  const [rescheduleItem, setRescheduleItem] = useState<PlanningItem | null>(null)
 
   const filteredItems = useMemo(
     () =>
-      items.filter((item) => {
-        if (ownerFilter !== 'ALL' && item.owner !== ownerFilter) return false
-        if (typeFilter === 'MEETING' && item.type !== 'MEETING') return false
-        if (typeFilter === 'TASK' && item.type === 'MEETING') return false
-        return true
-      }),
-    [items, ownerFilter, typeFilter]
+      items.filter((item) =>
+        matchesPlanningFilters(item, { owner: ownerFilter, type: typeFilter, businessLine: businessLineFilter })
+      ),
+    [items, ownerFilter, typeFilter, businessLineFilter]
   )
 
   const itemsByDay = useMemo(() => {
@@ -217,12 +324,26 @@ export function PlanningClient({ items }: PlanningClientProps) {
           <select
             value={ownerFilter}
             onChange={(event) => setOwnerFilter(event.target.value as OwnerFilter)}
+            aria-label="Responsable"
             className="w-full sm:w-auto px-3 py-2 bg-card border border-border rounded-lg text-sm"
           >
             <option value="ALL">Tous</option>
             {planningOwners.map((owner) => (
               <option key={owner} value={owner}>{owner}</option>
             ))}
+          </select>
+
+          <select
+            value={businessLineFilter}
+            onChange={(event) => setBusinessLineFilter(event.target.value)}
+            aria-label="Business Line"
+            className="w-full sm:w-auto px-3 py-2 bg-card border border-border rounded-lg text-sm"
+          >
+            <option value="ALL">Toutes les BL</option>
+            {planningBusinessLines.map(([id, name]) => (
+              <option key={id} value={id}>{name}</option>
+            ))}
+            {hasItemsWithoutBusinessLine && <option value={NO_BUSINESS_LINE}>Sans BL</option>}
           </select>
 
           <select
@@ -299,7 +420,7 @@ export function PlanningClient({ items }: PlanningClientProps) {
                     {dayItems.length === 0 ? (
                       <div className="text-xs text-text-muted">—</div>
                     ) : (
-                      dayItems.map((item) => <ItemCard key={item.id} item={item} />)
+                      dayItems.map((item) => <ItemCard key={item.id} item={item} onReschedule={setRescheduleItem} />)
                     )}
                   </div>
                 </div>
@@ -338,7 +459,7 @@ export function PlanningClient({ items }: PlanningClientProps) {
                       </div>
                       <div className="space-y-2">
                         {dayItems.map((item) => (
-                          <ItemCard key={item.id} item={item} />
+                          <ItemCard key={item.id} item={item} onReschedule={setRescheduleItem} />
                         ))}
                       </div>
                     </div>
@@ -404,6 +525,15 @@ export function PlanningClient({ items }: PlanningClientProps) {
           </>
         )}
       </div>
+
+      {rescheduleItem && (
+        <RescheduleModal
+          key={rescheduleItem.id}
+          item={rescheduleItem}
+          onClose={() => setRescheduleItem(null)}
+          onDone={() => { setRescheduleItem(null); router.refresh() }}
+        />
+      )}
 
       <div className="rounded-xl border border-border bg-card p-4">
         <div className="flex items-start gap-3">
