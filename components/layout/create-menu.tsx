@@ -1,10 +1,10 @@
 // Create menu dropdown - Primary CTA with options
-// Allows creating opportunities, companies, contacts
+// Allows creating opportunities, companies, contacts, relationships
 
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { Plus, Briefcase, Building2, User } from 'lucide-react'
+import { Plus, Briefcase, Building2, User, Handshake } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuItem,
@@ -56,6 +56,19 @@ export function CreateMenu() {
           <div className="font-medium">Nouveau contact</div>
           <div className="text-xs text-text-muted">
             Ajouter un interlocuteur
+          </div>
+        </div>
+      </DropdownMenuItem>
+
+      <DropdownMenuItem
+        onClick={() => router.push('/relationships/new')}
+        className="gap-3"
+      >
+        <Handshake className="w-4 h-4 text-accent" />
+        <div>
+          <div className="font-medium">Nouvelle relation</div>
+          <div className="text-xs text-text-muted">
+            Ajouter au réseau relationnel
           </div>
         </div>
       </DropdownMenuItem>
