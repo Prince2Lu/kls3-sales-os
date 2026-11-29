@@ -1,5 +1,7 @@
 // Company detail page (Phase 2)
 
+import { ArchiveControls } from '@/components/crm/archive-controls'
+import { activeOnly } from '@/lib/archive/archive-rules'
 import {
   getCompanyById,
   getContacts,
@@ -57,6 +59,8 @@ export default async function CompanyPage({ params }: CompanyPageProps) {
       getActivities(),
       getTasks(),
     ])
+    // Trello #22: archived contacts stay hidden unless the company itself is archived
+    if (!company.archived) contacts = activeOnly(contacts)
     ;({ opportunities, activities, tasks, businessLines, coldCallTargets: prospectingTargets } = scopeCrmData(scope, {
       opportunities, activities, tasks, businessLines, coldCallTargets: prospectingTargets,
     }))
@@ -137,6 +141,7 @@ export default async function CompanyPage({ params }: CompanyPageProps) {
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            <ArchiveControls kind="company" id={company.id} archived={company.archived} archivedAt={company.archivedAt} archivedBy={company.archivedBy} />
             <ContactWorkActions contacts={contacts} />
             <AddToProspectingButton
               companyId={company.id}

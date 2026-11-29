@@ -701,4 +701,25 @@ await test('Prospection opens when imported targets have no Created At / Updated
   assert.equal(queue.length, 2)
   assert.equal(queue.find((item) => item.targetId === 'recImported').reason, 'Jamais appelé')
 })
+const archiveRules = await load('lib/archive/archive-rules.ts')
+await test('Archive company/contact: blocked by open opps, active targets, open tasks; delete needs no links (#22)', () => {
+  const ctx = { opportunities: [{ companyId: 'co1', primaryContactId: 'c1', stage: 'Gagné' }], targets: [{ id: 't1', companyId: 'co1', contactId: 'c1', archived: true }], tasks: [{ contactId: 'c1', coldCallTargetId: null, status: 'DONE' }] }
+  assert.equal(archiveRules.contactArchiveBlockers('c1', ctx).length, 0)
+  assert.equal(archiveRules.companyArchiveBlockers('co1', [{ id: 'c1', companyId: 'co1', archived: false }], ctx).length, 0)
+  const busy = { opportunities: [{ companyId: 'co1', primaryContactId: 'c1', stage: 'RDV' }], targets: [{ id: 't1', companyId: 'co1', contactId: 'c1', archived: false }], tasks: [{ contactId: null, coldCallTargetId: 't1', status: 'TODO' }] }
+  assert.equal(archiveRules.contactArchiveBlockers('c1', busy).length, 3)
+  assert.equal(archiveRules.companyArchiveBlockers('co1', [{ id: 'c1', companyId: 'co1', archived: false }], busy).length, 3)
+  assert.equal(archiveRules.contactArchiveBlockers('c2', busy).length, 0)
+  assert.equal(archiveRules.activeOnly([{ id: 1, archived: true }, { id: 2, archived: false }, { id: 3 }]).length, 2)
+  assert.deepEqual([...archiveRules.describeDependencies({ ACTIVITIES: 2, TASKS: 0 })], ['2 activité(s)'])
+})
+const campaignAudience = await load('lib/brevo/campaign-audience.ts')
+await test('Archived companies and contacts never enter a campaign audience (#22)', () => {
+  const base = { suppressions: [], targets: [], activities: [], recipients: [], campaigns: [], businessLineId: 'bl', testEmail: null }
+  const companies = [{ id: 'co1', primaryBusinessLineId: 'bl', email: 'office@a.fr', archived: false }, { id: 'co2', primaryBusinessLineId: 'bl', email: 'office@b.fr', archived: true }]
+  const contacts = [{ id: 'c1', companyId: 'co1', decisionMaker: true, email: 'boss@a.fr', firstName: 'A', lastName: 'B', archived: true }]
+  const audience = campaignAudience.buildCampaignAudience({ ...base, companies, contacts })
+  assert.equal(audience.length, 1); assert.equal(audience[0].id, 'co1')
+  assert.equal(audience[0].options.some((option) => option.email === 'boss@a.fr'), false)
+})
 console.log(`${tests} CRM regression tests passed`)

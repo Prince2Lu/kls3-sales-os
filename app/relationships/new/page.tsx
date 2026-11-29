@@ -1,5 +1,6 @@
 // Create new Relationship page (Phase 2)
 
+import { activeOnly } from '@/lib/archive/archive-rules'
 import { getCompanies, getContacts } from '@/lib/airtable'
 import { getCurrentOwner } from '@/lib/utils/current-owner'
 import { RelationshipForm } from '../relationship-form'
@@ -15,8 +16,8 @@ export default async function NewRelationshipPage({
 }: NewRelationshipPageProps) {
   const params = await searchParams
   const [companies, contacts, currentOwner] = await Promise.all([
-    getCompanies(),
-    getContacts(),
+    getCompanies().then(activeOnly), // Trello #22: archived hidden
+    getContacts().then(activeOnly), // Trello #22: archived hidden
     getCurrentOwner(),
   ])
 

@@ -32,7 +32,10 @@ export function buildCampaignAudience(input: {
   testEmail: string | null
   excludeCampaignId?: string
 }): AudienceOffice[] {
-  const { companies, contacts, suppressions, targets, activities, recipients, campaigns, businessLineId, testEmail, excludeCampaignId } = input
+  const { suppressions, targets, activities, recipients, campaigns, businessLineId, testEmail, excludeCampaignId } = input
+  // Trello #22: archived companies and contacts are never campaign recipients
+  const companies = input.companies.filter((item) => !item.archived)
+  const contacts = input.contacts.filter((item) => !item.archived)
   const campaignIds = new Set(campaigns.filter((item) => item.businessLineId === businessLineId).map((item) => item.id))
   const draftIds = new Set(campaigns.filter((item) => item.businessLineId === businessLineId && item.status === 'DRAFT' && item.id !== excludeCampaignId).map((item) => item.id))
   const sentCompanyIds = new Set(recipients.filter((item) => sentStatuses.has(item.status) &&

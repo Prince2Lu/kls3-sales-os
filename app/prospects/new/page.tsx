@@ -1,5 +1,6 @@
 // Create new prospect/opportunity (Phase 2.5)
 
+import { activeOnly } from '@/lib/archive/archive-rules'
 import { getBusinessLines, getCompanies, getContacts } from '@/lib/airtable'
 import { getCurrentOwner } from '@/lib/utils/current-owner'
 import { ProspectForm } from '../prospect-form'
@@ -17,8 +18,8 @@ export default async function NewProspectPage({
 
   const [businessLines, companies, contacts] = await Promise.all([
     getBusinessLines(),
-    getCompanies(),
-    getContacts(),
+    getCompanies().then(activeOnly), // Trello #22: archived hidden
+    getContacts().then(activeOnly), // Trello #22: archived hidden
   ])
 
   return (

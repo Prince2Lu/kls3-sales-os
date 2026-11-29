@@ -170,6 +170,9 @@ export interface Company {
   companySize: string | null
   linkedin: string | null
   notes: string | null
+  archived: boolean // Trello #22
+  archivedAt: string | null
+  archivedBy: string | null
   createdAt: string
   updatedAt: string
 }
@@ -191,6 +194,9 @@ export interface Contact {
   linkedin: string | null
   notes: string | null
   importBatchId: string | null
+  archived: boolean // Trello #22
+  archivedAt: string | null
+  archivedBy: string | null
   createdAt: string
   updatedAt: string
 }

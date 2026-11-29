@@ -1,5 +1,6 @@
 // Companies list page (Phase 2 + Search/View/Filter UX)
 
+import { activeOnly } from '@/lib/archive/archive-rules'
 import { getCompanies, getContacts, getOpportunities, getBusinessLines } from '@/lib/airtable'
 import { Button } from '@/components/ui/button'
 import Link from 'next/link'
@@ -11,8 +12,8 @@ export default async function CompaniesPage() {
   // Business Line scope of the signed-in user (Trello #4 part 2)
   const scope = await currentBusinessLineScope()
   let [companies, contacts, opportunities, businessLines] = await Promise.all([
-    getCompanies(),
-    getContacts(),
+    getCompanies().then(activeOnly), // Trello #22: archived hidden
+    getContacts().then(activeOnly), // Trello #22: archived hidden
     getOpportunities(),
     getBusinessLines(),
   ])

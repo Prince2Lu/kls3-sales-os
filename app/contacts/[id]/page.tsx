@@ -1,5 +1,6 @@
 // Contact detail page (Phase 2.5)
 
+import { ArchiveControls } from '@/components/crm/archive-controls'
 import {
   getContactById,
   getCompanyById,
@@ -94,6 +95,7 @@ export default async function ContactPage({ params }: ContactPageProps) {
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            <ArchiveControls kind="contact" id={contact.id} archived={contact.archived} archivedAt={contact.archivedAt} archivedBy={contact.archivedBy} />
             <ContactWorkActions contacts={[contact]} />
             {(contact.email || company?.email) && (
               <Link href={`/contacts/${id}/email`}>
