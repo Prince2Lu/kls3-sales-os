@@ -1,6 +1,6 @@
 // Create new Relationship page (Phase 2)
 
-import { activeOnly } from '@/lib/archive/archive-rules'
+import { activeOnly } from '@/lib/crm/archive-rules'
 import { getCompanies, getContacts } from '@/lib/airtable'
 import { getCurrentOwner } from '@/lib/utils/current-owner'
 import { RelationshipForm } from '../relationship-form'

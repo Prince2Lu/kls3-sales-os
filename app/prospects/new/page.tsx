@@ -1,6 +1,6 @@
 // Create new prospect/opportunity (Phase 2.5)
 
-import { activeOnly } from '@/lib/archive/archive-rules'
+import { activeOnly } from '@/lib/crm/archive-rules'
 import { getBusinessLines, getCompanies, getContacts } from '@/lib/airtable'
 import { getCurrentOwner } from '@/lib/utils/current-owner'
 import { ProspectForm } from '../prospect-form'

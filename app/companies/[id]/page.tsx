@@ -1,7 +1,7 @@
 // Company detail page (Phase 2)
 
 import { ArchiveControls } from '@/components/crm/archive-controls'
-import { activeOnly } from '@/lib/archive/archive-rules'
+import { activeOnly } from '@/lib/crm/archive-rules'
 import {
   getCompanyById,
   getContacts,

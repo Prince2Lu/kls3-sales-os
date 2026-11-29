@@ -1,6 +1,6 @@
 // Contacts list page (Phase 2 + Search/View/Filter UX)
 
-import { activeOnly } from '@/lib/archive/archive-rules'
+import { activeOnly } from '@/lib/crm/archive-rules'
 import { getContacts, getCompanies, getOpportunities, getBusinessLines } from '@/lib/airtable'
 import { Button } from '@/components/ui/button'
 import Link from 'next/link'

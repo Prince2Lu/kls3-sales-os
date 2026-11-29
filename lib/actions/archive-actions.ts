@@ -24,7 +24,7 @@ import {
   companyArchiveBlockers,
   contactArchiveBlockers,
   describeDependencies,
-} from '@/lib/archive/archive-rules'
+} from '@/lib/crm/archive-rules'
 
 export type ArchiveKind = 'company' | 'contact'
 

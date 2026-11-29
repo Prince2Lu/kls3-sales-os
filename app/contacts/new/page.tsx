@@ -1,6 +1,6 @@
 // Contact creation page (Phase 2.5 bugfix)
 
-import { activeOnly } from '@/lib/archive/archive-rules'
+import { activeOnly } from '@/lib/crm/archive-rules'
 import { getCompanies, getBusinessLines } from '@/lib/airtable'
 import { ContactForm } from '../contact-form'
 import Link from 'next/link'

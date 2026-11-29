@@ -701,7 +701,7 @@ await test('Prospection opens when imported targets have no Created At / Updated
   assert.equal(queue.length, 2)
   assert.equal(queue.find((item) => item.targetId === 'recImported').reason, 'Jamais appelé')
 })
-const archiveRules = await load('lib/archive/archive-rules.ts')
+const archiveRules = await load('lib/crm/archive-rules.ts')
 await test('Archive company/contact: blocked by open opps, active targets, open tasks; delete needs no links (#22)', () => {
   const ctx = { opportunities: [{ companyId: 'co1', primaryContactId: 'c1', stage: 'Gagné' }], targets: [{ id: 't1', companyId: 'co1', contactId: 'c1', archived: true }], tasks: [{ contactId: 'c1', coldCallTargetId: null, status: 'DONE' }] }
   assert.equal(archiveRules.contactArchiveBlockers('c1', ctx).length, 0)
