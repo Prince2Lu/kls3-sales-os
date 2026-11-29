@@ -10,6 +10,7 @@ import {
   SheetContent,
 } from '@/components/ui/sheet'
 import { Badge } from '@/components/ui/badge'
+import { getCallablePhone } from '@/lib/utils/contact-phone'
 import type {
   Company,
   Contact,
@@ -62,9 +63,10 @@ export function EntityQuickView({
   showWebsite = false,
   actions,
 }: EntityQuickViewProps) {
-  // Determine phone to use: contact phone > company phone
-  const phoneNumber = contact?.phone || company?.phone
-  const phoneType = contact?.phone ? 'Direct' : 'Standard'
+  // Phone to use: professional > personal > company switchboard (Trello #28)
+  const callable = getCallablePhone(contact, company)
+  const phoneNumber = callable?.number
+  const phoneType = callable?.label ?? 'Standard'
   const email = contact?.email || company?.email
 
   // Sort activities by date (most recent first) if provided
@@ -114,7 +116,7 @@ export function EntityQuickView({
                   href={`tel:${phoneNumber}`}
                   className="block w-full px-6 py-3 bg-accent text-white font-medium rounded-full text-center hover:opacity-90 transition-opacity"
                 >
-                  Appeler {phoneType === 'Direct' ? 'le contact' : 'le standard'}
+                  Appeler {callable?.kind === 'STANDARD' ? 'le standard' : 'le contact'}
                 </a>
               </div>
             ) : (

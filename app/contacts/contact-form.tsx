@@ -47,6 +47,8 @@ export function ContactForm({
         jobTitle: (formData.get('jobTitle') as string) || undefined,
         email: (formData.get('email') as string) || undefined,
         phone: (formData.get('phone') as string) || undefined,
+        // Empty string clears the personal number on edit (Trello #28)
+        personalPhone: ((formData.get('personalPhone') as string) || '').trim(),
         decisionMaker: formData.get('decisionMaker') === 'on',
         linkedin: (formData.get('linkedin') as string) || undefined,
         notes: (formData.get('notes') as string) || undefined,
@@ -181,7 +183,7 @@ export function ContactForm({
 
             <div>
               <label htmlFor="phone" className="block text-sm font-medium mb-2">
-                Téléphone
+                Téléphone professionnel
               </label>
               <input
                 type="tel"
@@ -190,6 +192,22 @@ export function ContactForm({
                 defaultValue={contact?.phone || ''}
                 className="w-full px-3 py-2 bg-card border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-accent"
               />
+            </div>
+
+            <div>
+              <label htmlFor="personalPhone" className="block text-sm font-medium mb-2">
+                Téléphone personnel
+              </label>
+              <input
+                type="tel"
+                id="personalPhone"
+                name="personalPhone"
+                defaultValue={contact?.personalPhone || ''}
+                className="w-full px-3 py-2 bg-card border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-accent"
+              />
+              <p className="mt-1 text-xs text-text-muted">
+                Utilisé seulement si aucun numéro professionnel n&apos;est renseigné.
+              </p>
             </div>
           </div>
 

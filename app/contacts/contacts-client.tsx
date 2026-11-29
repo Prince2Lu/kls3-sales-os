@@ -14,6 +14,7 @@ import { compareStringsAsc, compareStringsDesc } from '@/lib/utils/sorting'
 import { getBusinessLineNames } from '@/lib/utils/business-lines'
 import { extractUniqueValues, extractUniqueArrayValues, isValueStillValid } from '@/lib/utils/faceted-filters'
 import type { Contact, Company, Opportunity, BusinessLine } from '@/types/domain'
+import { getCallablePhone } from '@/lib/utils/contact-phone'
 
 interface ContactsClientProps {
   contacts: Contact[]
@@ -197,6 +198,7 @@ export function ContactsClient({
 
         // Search phone
         if (normalizeSearchValue(contact.phone).includes(searchLower)) return true
+        if (normalizeSearchValue(contact.personalPhone).includes(searchLower)) return true
 
         // Search Business Line names
         if (contact.businessLineNames.some((blName) => normalizeSearchValue(blName).includes(searchLower))) {
@@ -365,16 +367,15 @@ export function ContactsClient({
                           {!contact.email && <span className="ml-1">· Étude</span>}
                         </div>
                       )}
-                      {(contact.phone || company?.phone) && (
-                        <div className="flex items-center gap-1.5">
-                          <span>{contact.phone || company?.phone}</span>
-                          {contact.phone ? (
-                            <span className="text-[10px] text-text-muted/60">· Direct</span>
-                          ) : (
-                            <span className="text-[10px] text-text-muted/60">· Standard</span>
-                          )}
-                        </div>
-                      )}
+                      {(() => {
+                        const callable = getCallablePhone(contact, company)
+                        return callable ? (
+                          <div className="flex items-center gap-1.5">
+                            <span>{callable.number}</span>
+                            <span className="text-[10px] text-text-muted/60">· {callable.label}</span>
+                          </div>
+                        ) : null
+                      })()}
                     </div>
                   </div>
                 </Card>

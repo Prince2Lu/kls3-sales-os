@@ -22,6 +22,7 @@ import { ContactWorkActions } from '@/components/crm/contact-work-actions'
 import { EditActivityButton } from '@/components/crm/edit-activity-button'
 import { getContactHistory } from '@/lib/utils/contact-history'
 import { getFrenchActivityType, getFrenchTaskType } from '@/lib/utils/french-labels'
+import { getCallablePhone } from '@/lib/utils/contact-phone'
 import { currentBusinessLineScope } from '@/lib/auth/business-line-scope-server'
 import { scopeCrmData } from '@/lib/auth/business-line-scope'
 
@@ -60,6 +61,8 @@ export default async function ContactPage({ params }: ContactPageProps) {
     const contactOpportunities = opportunities.filter(
       (opp) => opp.primaryContactId === id
     )
+
+    const callable = getCallablePhone(contact, company)
 
     return (
       <div className="space-y-8">
@@ -155,12 +158,24 @@ export default async function ContactPage({ params }: ContactPageProps) {
 
               {contact.phone && (
                 <div>
-                  <div className="text-text-muted text-xs mb-1">Téléphone direct</div>
+                  <div className="text-text-muted text-xs mb-1">Téléphone professionnel</div>
                   <a
                     href={`tel:${contact.phone}`}
                     className="text-accent hover:underline text-sm"
                   >
                     {contact.phone}
+                  </a>
+                </div>
+              )}
+
+              {contact.personalPhone && (
+                <div>
+                  <div className="text-text-muted text-xs mb-1">Téléphone personnel</div>
+                  <a
+                    href={`tel:${contact.personalPhone}`}
+                    className="text-accent hover:underline text-sm"
+                  >
+                    {contact.personalPhone}
                   </a>
                 </div>
               )}
@@ -242,7 +257,7 @@ export default async function ContactPage({ params }: ContactPageProps) {
           )}
 
           {/* Call Action Section */}
-          {(contact.phone || company?.phone) && (
+          {callable && (
             <Card className="lg:col-span-1">
               <CardHeader>
                 <CardTitle className="text-lg">Action rapide</CardTitle>
@@ -250,17 +265,19 @@ export default async function ContactPage({ params }: ContactPageProps) {
               <CardContent>
                 <div className="flex items-center gap-3">
                   <a
-                    href={`tel:${contact.phone || company?.phone}`}
+                    href={`tel:${callable.number}`}
                     className="inline-flex items-center gap-2 px-4 py-2 bg-accent hover:bg-accent/90 text-white rounded-full transition-colors"
                   >
                     <span>📞</span>
                     <span>
-                      {contact.phone
-                        ? 'Appeler le contact'
-                        : 'Appeler le standard'}
+                      {callable.kind === 'STANDARD'
+                        ? 'Appeler le standard'
+                        : callable.kind === 'PERSONAL'
+                          ? 'Appeler (perso)'
+                          : 'Appeler le contact'}
                     </span>
                   </a>
-                  {!contact.phone && company?.phone && (
+                  {callable.kind === 'STANDARD' && (
                     <span className="text-xs text-text-muted">
                       Téléphone direct non renseigné
                     </span>

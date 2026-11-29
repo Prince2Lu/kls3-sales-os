@@ -3,6 +3,7 @@
 // Shared component for displaying contact information on cards
 
 import type { Contact, Company } from '@/types/domain'
+import { getCallablePhone } from '@/lib/utils/contact-phone'
 
 interface ContactInfoProps {
   contact?: Contact | null
@@ -13,7 +14,8 @@ interface ContactInfoProps {
 export function ContactInfo({ contact, company, compact = false }: ContactInfoProps) {
   if (!contact && !company) return null
 
-  const phoneNumber = contact?.phone || company?.phone || null
+  const callable = getCallablePhone(contact, company)
+  const phoneNumber = callable?.number ?? null
   const email = contact?.email || company?.email || null
   const emailType = contact?.email ? 'Email direct' : 'Email de l’étude'
   const website = company?.website || null
@@ -68,6 +70,7 @@ export function ContactInfo({ contact, company, compact = false }: ContactInfoPr
           >
             📞 {phoneNumber}
           </a>
+          {callable && callable.kind !== 'PRO' && <span className="text-text-muted ml-1">· {callable.label}</span>}
         </div>
       )}
 
