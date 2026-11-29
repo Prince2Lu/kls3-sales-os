@@ -689,4 +689,16 @@ await test('BL scope on direct links: company and relationship pages, reply mark
   }
   assert.match(readFileSync('app/email-campaigns/actions.ts', 'utf8'), /assertBusinessLineInScope\(campaign\.businessLineId\)/)
 })
+const prospectingMappers = await load('lib/airtable/mappers.ts')
+await test('Prospection opens when imported targets have no Created At / Updated At', () => {
+  const target = prospectingMappers.mapColdCallTarget({ id: 'recImported', createdTime: '2026-11-24T10:31:11.000Z', fields: {
+    Company: ['recCo'], Contact: ['recCt'], 'Business Line': ['recBl'], Owner: 'Lilian', 'Call Status': 'À appeler' } })
+  assert.equal(target.createdAt, '2026-11-24T10:31:11.000Z')
+  assert.equal(target.updatedAt, '2026-11-24T10:31:11.000Z')
+  const bare = { ...target, createdAt: undefined, updatedAt: undefined }
+  const queue = callQueue.buildCallQueue({ targets: [bare, { ...bare, id: 'recOther', callStatus: 'À rappeler' }], tasks: [],
+    activities: [{ id: 'a1', coldCallTargetId: 'recOther', type: 'CALL', date: undefined }], now: new Date('2026-11-29T10:00:00Z') })
+  assert.equal(queue.length, 2)
+  assert.equal(queue.find((item) => item.targetId === 'recImported').reason, 'Jamais appelé')
+})
 console.log(`${tests} CRM regression tests passed`)

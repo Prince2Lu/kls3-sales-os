@@ -408,8 +408,10 @@ export function mapColdCallTarget(
     archived: fields.Archived === true,
     archivedAt: fields['Archived At'] ?? null,
     archivedBy: (fields['Archived By'] as Owner) ?? null,
-    createdAt: fields['Created At'],
-    updatedAt: fields['Updated At'],
+    // Rows imported straight into Airtable may lack the app-managed timestamps:
+    // fall back to Airtable's own creation time so dates never break a screen.
+    createdAt: fields['Created At'] ?? record.createdTime,
+    updatedAt: fields['Updated At'] ?? fields['Created At'] ?? record.createdTime,
   }
 }
 
