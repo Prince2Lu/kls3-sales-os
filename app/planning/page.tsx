@@ -6,13 +6,19 @@ import {
   getBusinessLines,
   getColdCallTargets,
 } from '@/lib/airtable'
-import { PlanningClient } from './planning-client'
+import { PlanningClient, type ExternalCalendarStatus, type PlanningItem } from './planning-client'
+import { currentRole, MANAGER_ROLES } from '@/lib/auth/roles'
+import { getExternalCalendarPlanningEvents } from '@/lib/calendar/external-calendar'
 import { currentBusinessLineScope } from '@/lib/auth/business-line-scope-server'
 import { scopeCrmData } from '@/lib/auth/business-line-scope'
 
 export default async function PlanningPage() {
   // Business Line scope of the signed-in user (Trello #4 part 2)
   const scope = await currentBusinessLineScope()
+  // Trello #45: the external calendar is a manager's own agenda, shown to manager roles only
+  const role = await currentRole()
+  const showExternal = role !== null && MANAGER_ROLES.includes(role)
+  const externalPromise = showExternal ? getExternalCalendarPlanningEvents() : null
   let [tasks, opportunities, companies, contacts, businessLines, targets] =
     await Promise.all([
       getTasks({ status: 'TODO' }),
@@ -30,7 +36,7 @@ export default async function PlanningPage() {
   const businessLineMap = new Map(businessLines.map((item) => [item.id, item]))
   const targetMap = new Map(targets.map((item) => [item.id, item]))
 
-  const items = tasks
+  const taskItems: PlanningItem[] = tasks
     .filter((task) => Boolean(task.dueAt))
     .map((task) => {
       const opportunity = task.opportunityId
@@ -53,6 +59,7 @@ export default async function PlanningPage() {
         : undefined
 
       return {
+        source: 'TASK' as const,
         id: task.id,
         dueAt: task.dueAt!,
         type: task.type,
@@ -77,6 +84,32 @@ export default async function PlanningPage() {
       }
     })
 
+  const external = externalPromise ? await externalPromise : null
+  const externalStatus: ExternalCalendarStatus = external ? external.status : 'hidden'
+  const externalItems: PlanningItem[] = (external?.events ?? []).map((event) => ({
+    source: 'EXTERNAL',
+    external: true,
+    id: `ext:${event.id}`,
+    dueAt: event.start,
+    endAt: event.end,
+    allDay: event.allDay,
+    location: event.location,
+    type: 'MEETING',
+    owner: event.owner as PlanningItem['owner'],
+    priority: null,
+    notes: event.title,
+    companyId: null,
+    companyName: null,
+    contactId: null,
+    contactName: null,
+    opportunityId: null,
+    opportunityName: null,
+    businessLineId: null,
+    businessLineName: null,
+    href: '',
+  }))
+  const items = [...taskItems, ...externalItems]
+
   return (
     <div className="space-y-6">
       <div>
@@ -86,7 +119,7 @@ export default async function PlanningPage() {
         </p>
       </div>
 
-      <PlanningClient items={items} />
+      <PlanningClient items={items} externalStatus={externalStatus} />
     </div>
   )
 }

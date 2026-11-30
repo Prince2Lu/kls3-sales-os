@@ -6,6 +6,8 @@ export interface PlanningFilterItem {
   owner: string
   type: string
   businessLineId: string | null
+  /** Trello #45: read-only event from the external calendar (no Business Line) */
+  external?: boolean
 }
 
 export interface PlanningFilters {
@@ -18,6 +20,8 @@ export function matchesPlanningFilters(item: PlanningFilterItem, filters: Planni
   if (filters.owner !== 'ALL' && item.owner !== filters.owner) return false
   if (filters.type === 'MEETING' && item.type !== 'MEETING') return false
   if (filters.type === 'TASK' && item.type === 'MEETING') return false
+  // External calendar events carry no Business Line: only shown when no BL filter is set
+  if (item.external && filters.businessLine !== 'ALL') return false
   if (filters.businessLine === NO_BUSINESS_LINE) return !item.businessLineId
   if (filters.businessLine !== 'ALL' && item.businessLineId !== filters.businessLine) return false
   return true

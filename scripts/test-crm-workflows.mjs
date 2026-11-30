@@ -777,4 +777,86 @@ await test('dates and times from Airtable are shown in Paris time, not server UT
     }
   }
 })
+const ics = await load('lib/calendar/ics.ts')
+const sampleIcs = [
+  'BEGIN:VCALENDAR', 'VERSION:2.0',
+  'BEGIN:VEVENT', 'UID:single', 'DTSTART:20261202T090000Z', 'DTEND:20261202T100000Z', 'SUMMARY:RDV Étude Martin\\, Lyon', 'LOCATION:Visio', 'BEGIN:VALARM', 'SUMMARY:alarm', 'END:VALARM', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:paris', 'DTSTART;TZID=Europe/Paris:20261203T143000', 'DTEND;TZID=Europe/Paris:20261203T153000', 'SUMMARY:Démo', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:allday', 'DTSTART;VALUE=DATE:20261204', 'DTEND;VALUE=DATE:20261205', 'SUMMARY:Salon', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:weekly', 'DTSTART;TZID=Europe/Paris:20261201T080000', 'DTEND;TZID=Europe/Paris:20261201T083000',
+  'RRULE:FREQ=WEEKLY;BYDAY=TU;COUNT=4', 'EXDATE;TZID=Europe/Paris:20261208T080000', 'SUMMARY:Point hebdo', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:weekly', 'RECURRENCE-ID;TZID=Europe/Paris:20261215T080000', 'DTSTART;TZID=Europe/Paris:20261215T110000', 'DTEND;TZID=Europe/Paris:20261215T113000', 'SUMMARY:Point hebdo (décalé)', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:cancelled', 'DTSTART:20261202T150000Z', 'STATUS:CANCELLED', 'SUMMARY:Annulé', 'END:VEVENT',
+  'BEGIN:VEVENT', 'UID:old', 'DTSTART:20250101T090000Z', 'SUMMARY:Ancien', 'END:VEVENT',
+  'END:VCALENDAR',
+].join('\r\n')
+await test('Agenda externe: lecture iCal (fuseaux, journée, récurrence, exceptions) (#45)', () => {
+  const events = ics.eventsInWindow(ics.parseIcs(sampleIcs), new Date('2026-11-30T00:00:00Z'), new Date('2027-01-31T00:00:00Z'))
+  const byTitle = (title) => events.filter((event) => event.title === title)
+  const single = byTitle('RDV Étude Martin, Lyon')[0]
+  assert.equal(single.start, '2026-12-02T09:00:00.000Z'); assert.equal(single.end, '2026-12-02T10:00:00.000Z'); assert.equal(single.location, 'Visio')
+  assert.equal(byTitle('Démo')[0].start, '2026-12-03T13:30:00.000Z')
+  const salon = byTitle('Salon')[0]
+  assert.equal(salon.allDay, true); assert.equal(salon.start, '2026-12-03T23:00:00.000Z')
+  assert.equal(byTitle('Point hebdo').map((event) => event.start).join(','), '2026-12-01T07:00:00.000Z,2026-12-22T07:00:00.000Z')
+  assert.equal(byTitle('Point hebdo (décalé)')[0].start, '2026-12-15T10:00:00.000Z')
+  assert.equal(byTitle('Annulé').length, 0); assert.equal(byTitle('Ancien').length, 0)
+  assert.equal(new Set(events.map((event) => event.id)).size, events.length)
+  // Summer time: a Paris wall clock keeps its hour across DST
+  assert.equal(new Date(ics.zonedWallToUtc({ y: 2026, m: 7, d: 1, h: 9, mi: 0, s: 0 }, 'Europe/Paris')).toISOString(), '2026-07-01T07:00:00.000Z')
+})
+await test('Agenda externe: désactivé sans URL, erreur propre sans fuite de l’URL secrète (#45)', async () => {
+  const logs = []
+  const env = { GOOGLE_CALENDAR_ICS_URL: '' }
+  const fakeConsole = { ...console, error: (line) => logs.push(line), warn: (line) => logs.push(line), info: () => {} }
+  let reply = { ok: true, status: 200, text: async () => sampleIcs }
+  const external = await load('lib/calendar/external-calendar.ts', {}, {
+    process: { env }, console: fakeConsole, AbortSignal, fetch: async () => reply,
+  })
+  const from = new Date('2026-11-30T00:00:00Z'); const to = new Date('2026-12-31T00:00:00Z')
+  assert.equal((await external.getExternalCalendarEvents(from, to)).status, 'disabled')
+  env.GOOGLE_CALENDAR_ICS_URL = 'https://calendar.google.com/calendar/ical/secret-token/basic.ics'
+  const ok = await external.getExternalCalendarEvents(from, to)
+  assert.equal(ok.status, 'ok'); assert.ok(ok.events.length >= 4)
+  reply = { ok: false, status: 404, text: async () => '' }
+  assert.equal((await external.getExternalCalendarEvents(from, to)).status, 'error')
+  reply = { ok: true, status: 200, text: async () => '<html>login</html>' }
+  assert.equal((await external.getExternalCalendarEvents(from, to)).status, 'error')
+  assert.ok(logs.length >= 2); assert.ok(logs.every((line) => !line.includes('secret-token')))
+})
+await test('Planning: les RDV de l’agenda externe ignorent les filtres Business Line (#45)', () => {
+  const all = { owner: 'ALL', type: 'ALL', businessLine: 'ALL' }
+  const event = { owner: '', type: 'MEETING', businessLineId: null, external: true }
+  assert.equal(planningFilters.matchesPlanningFilters(event, all), true)
+  assert.equal(planningFilters.matchesPlanningFilters(event, { ...all, type: 'MEETING' }), true)
+  assert.equal(planningFilters.matchesPlanningFilters(event, { ...all, type: 'TASK' }), false)
+  assert.equal(planningFilters.matchesPlanningFilters(event, { ...all, businessLine: 'blFI' }), false)
+  assert.equal(planningFilters.matchesPlanningFilters(event, { ...all, businessLine: planningFilters.NO_BUSINESS_LINE }), false)
+})
+await test('Agenda externe: un agenda Google par personne, un agenda en panne n’efface pas les autres (#45)', async () => {
+  const env = {
+    GOOGLE_CALENDAR_ICS_URL: 'https://calendar.google.com/calendar/ical/main-secret/basic.ics', GOOGLE_CALENDAR_OWNER: 'Eric',
+    GOOGLE_CALENDAR_ICS_URL_LILIAN: 'https://calendar.google.com/calendar/ical/second-secret/basic.ics',
+  }
+  const logs = []
+  const fakeConsole = { ...console, error: (line) => logs.push(line), warn: (line) => logs.push(line), info: () => {} }
+  let failing = ''
+  const external = await load('lib/calendar/external-calendar.ts', {}, {
+    process: { env }, console: fakeConsole, AbortSignal,
+    fetch: async (url) => url.includes(failing) && failing ? { ok: false, status: 500, text: async () => '' } : { ok: true, status: 200, text: async () => sampleIcs },
+  })
+  assert.equal(external.externalCalendarSources(env).map((source) => source.owner).join(','), 'Eric,Lilian')
+  assert.equal(external.externalCalendarSources({ GOOGLE_CALENDAR_ICS_URL_JEAN_PIERRE: 'https://x' })[0].owner, 'Jean Pierre')
+  const from = new Date('2026-11-30T00:00:00Z'); const to = new Date('2026-12-31T00:00:00Z')
+  const both = await external.getExternalCalendarEvents(from, to)
+  assert.equal(both.status, 'ok')
+  const owners = new Set(both.events.map((event) => event.owner))
+  assert.ok(owners.has('Eric') && owners.has('Lilian'))
+  assert.equal(new Set(both.events.map((event) => event.id)).size, both.events.length)
+  failing = 'second-secret'
+  const partial = await external.getExternalCalendarEvents(from, to)
+  assert.equal(partial.status, 'error'); assert.ok(partial.events.length > 0)
+  assert.ok(partial.events.every((event) => event.owner === 'Eric'))
+  assert.ok(logs.every((line) => !line.includes('secret')))
+})
 console.log(`${tests} CRM regression tests passed`)
