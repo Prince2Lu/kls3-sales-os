@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { CalendarDays, ChevronLeft, ChevronRight, X } from 'lucide-react'
@@ -13,6 +13,7 @@ import { layoutDay, SLOT_MINUTES, visibleRange } from '@/lib/utils/planning-layo
 import { createISOFromParisDateTime } from '@/lib/utils/timezone'
 import { rescheduleTaskAction } from '@/lib/actions/task-actions'
 import { Card } from '@/components/ui/card'
+import { Sheet, SheetContent, SheetHeader } from '@/components/ui/sheet'
 
 type ViewMode = 'day' | 'week' | 'month'
 type OwnerFilter = 'ALL' | Owner
@@ -358,31 +359,19 @@ function ItemDetail({
   onClose: () => void
   onReschedule: (item: PlanningItem) => void
 }) {
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-
   const external = item.source === 'EXTERNAL'
   const attendees = item.attendees ?? []
   const notes = item.notes?.trim()
 
   return (
-    <div className="fixed inset-0 modal-backdrop z-[80] flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={onClose}>
-      <Card
-        className="w-full sm:max-w-lg max-h-[85vh] overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6 space-y-4 rounded-b-none sm:rounded-b-2xl"
-        onClick={(event: React.MouseEvent) => event.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="planning-detail-title"
-      >
+    <Sheet open onClose={onClose} side="right">
+      <SheetHeader>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <Badge variant={item.type === 'MEETING' ? 'accent' : 'muted'}>
               {external ? `Agenda${item.owner ? ` ${item.owner}` : ''}` : item.type === 'MEETING' ? 'RDV Sales OS' : getFrenchTaskType(item.type)}
             </Badge>
-            <h3 id="planning-detail-title" className="mt-2 text-lg font-bold font-syne break-words">{itemLabel(item)}</h3>
+            <h2 id="planning-detail-title" className="mt-2 text-lg font-bold font-syne break-words">{itemLabel(item)}</h2>
             <p className="text-sm text-text-muted mt-1 first-letter:uppercase">
               {formatLongDate(item.dueAt)} · {itemTime(item)}
             </p>
@@ -391,15 +380,32 @@ function ItemDetail({
             <X className="w-5 h-5" />
           </button>
         </div>
+      </SheetHeader>
 
+      <SheetContent>
         <dl className="space-y-2">
-          {item.location && <DetailRow label="Lieu">{item.location}</DetailRow>}
+          {item.location && <DetailRow label="Lieu">{linkify(item.location)}</DetailRow>}
+          {external && item.url && (
+            <DetailRow label="Visio / lien">{linkify(item.url)}</DetailRow>
+          )}
           {external && item.organizer && <DetailRow label="Organisateur">{personLabel(item.organizer)}</DetailRow>}
-          {external && attendees.length > 0 && (
-            <DetailRow label={`Invités (${attendees.length})`}>
-              <ul className="space-y-1">
+          {!external && item.owner && <DetailRow label="Responsable">{item.owner}</DetailRow>}
+          {!external && item.contactName && <DetailRow label="Contact">{item.contactName}</DetailRow>}
+          {!external && item.companyName && <DetailRow label="Entreprise">{item.companyName}</DetailRow>}
+          {!external && item.opportunityName && <DetailRow label="Opportunité">{item.opportunityName}</DetailRow>}
+          {!external && item.businessLineName && <DetailRow label="Business Line">{item.businessLineName}</DetailRow>}
+          {!external && item.priority && <DetailRow label="Priorité">{PRIORITY_LABELS[item.priority] || item.priority}</DetailRow>}
+        </dl>
+
+        {external && (
+          <div>
+            <div className="text-xs uppercase tracking-[0.16em] text-accent font-medium mb-1.5">
+              Invités{attendees.length > 0 ? ` (${attendees.length})` : ''}
+            </div>
+            {attendees.length > 0 ? (
+              <ul className="space-y-1.5 text-sm">
                 {attendees.map((attendee, index) => (
-                  <li key={`${attendee.email}-${index}`}>
+                  <li key={`${attendee.email}-${index}`} className="break-words">
                     {personLabel(attendee)}
                     {(attendee.status || attendee.optional) && (
                       <span className="text-text-muted">
@@ -409,25 +415,16 @@ function ItemDetail({
                   </li>
                 ))}
               </ul>
-            </DetailRow>
-          )}
-          {!external && item.owner && <DetailRow label="Responsable">{item.owner}</DetailRow>}
-          {!external && item.contactName && <DetailRow label="Contact">{item.contactName}</DetailRow>}
-          {!external && item.companyName && <DetailRow label="Entreprise">{item.companyName}</DetailRow>}
-          {!external && item.opportunityName && <DetailRow label="Opportunité">{item.opportunityName}</DetailRow>}
-          {!external && item.businessLineName && <DetailRow label="Business Line">{item.businessLineName}</DetailRow>}
-          {!external && item.priority && <DetailRow label="Priorité">{PRIORITY_LABELS[item.priority] || item.priority}</DetailRow>}
-          {external && item.url && (
-            <DetailRow label="Lien">
-              <a href={item.url} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline break-all">{item.url}</a>
-            </DetailRow>
-          )}
-        </dl>
+            ) : (
+              <p className="text-sm text-text-muted">Aucun invité dans l’agenda Google.</p>
+            )}
+          </div>
+        )}
 
         {notes && (
           <div>
             <div className="text-xs uppercase tracking-[0.16em] text-accent font-medium mb-1.5">Notes</div>
-            <p className="text-sm whitespace-pre-wrap break-words text-text-primary/90">{notes}</p>
+            <p className="text-sm whitespace-pre-wrap break-words text-text-primary/90">{linkify(notes)}</p>
           </div>
         )}
 
@@ -436,15 +433,30 @@ function ItemDetail({
             RDV de l’agenda Google, en lecture seule. Modifiez-le dans Google Agenda ou Thunderbird.
           </p>
         ) : (
-          <div className="flex flex-wrap justify-end gap-2 pt-1">
-            <Button type="button" size="sm" variant="ghost" onClick={() => onReschedule(item)}>Replanifier</Button>
+          <div className="flex flex-wrap gap-2">
             <Link href={item.href} className="inline-flex items-center rounded-full bg-accent text-white text-sm px-4 py-1.5 hover:opacity-90">
               Ouvrir la fiche
             </Link>
+            <Button type="button" size="sm" variant="ghost" onClick={() => onReschedule(item)}>Replanifier</Button>
           </div>
         )}
-      </Card>
-    </div>
+        {/* Room for the mobile bottom navigation */}
+        <div className="h-20 lg:hidden" aria-hidden="true" />
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+/** Turn http(s) addresses of a text into links (notes, place, visio). */
+function linkify(text: string): React.ReactNode {
+  const parts = text.split(/(https?:\/\/[^\s<>"]+)/g)
+  if (parts.length === 1) return text
+  return parts.map((part, index) =>
+    index % 2 === 1 ? (
+      <a key={index} href={part} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline break-all">{part}</a>
+    ) : (
+      part
+    )
   )
 }
 

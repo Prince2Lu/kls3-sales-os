@@ -4,7 +4,9 @@
 // The secret iCal address lives in GOOGLE_CALENDAR_ICS_URL (Vercel env), never in the client.
 
 import { logger } from '@/lib/observability/logger'
-import { eventsInWindow, parseIcs, type CalendarEvent } from './ics'
+import { cleanNotes, eventsInWindow, parseIcs, type CalendarEvent } from './ics'
+import { listEventDetails, readServiceAccount, type GoogleEventDetails } from './google-calendar'
+import { calendarIdForOwner } from './meeting-sync'
 
 export interface ExternalCalendarEvent extends CalendarEvent {
   /** Owner first name of the calendar (display + Responsable filter), '' if unknown */
@@ -70,6 +72,42 @@ export function normalizeCalendarUrl(raw: string): string | null {
   }
 }
 
+/**
+ * The secret iCal address leaves out invitees and organizer. When the person's calendar is also
+ * shared with the service account (GOOGLE_CALENDAR_ID[_<PRENOM>]), read them with the API and
+ * merge them by iCal UID + start. Any API failure keeps the iCal data as is.
+ */
+async function withApiDetails(events: CalendarEvent[], owner: string, from: Date, to: Date): Promise<CalendarEvent[]> {
+  const account = readServiceAccount()
+  const calendarId = calendarIdForOwner(owner)
+  if (!account || !calendarId || events.length === 0) return events
+  let details: GoogleEventDetails[]
+  try {
+    details = await listEventDetails(account, calendarId, from, to)
+  } catch (error) {
+    logger.error('external_calendar_details_failed', { owner, message: error instanceof Error ? error.message : 'unknown' })
+    return events
+  }
+  return mergeEventDetails(events, details)
+}
+
+export function mergeEventDetails(events: CalendarEvent[], details: GoogleEventDetails[]): CalendarEvent[] {
+  const byOccurrence = new Map(details.map((detail) => [`${detail.iCalUID}|${detail.startMs}`, detail]))
+  const byUid = new Map<string, GoogleEventDetails>()
+  for (const detail of details) if (!byUid.has(detail.iCalUID)) byUid.set(detail.iCalUID, detail)
+  return events.map((event) => {
+    const detail = byOccurrence.get(`${event.uid}|${Date.parse(event.start)}`) ?? byUid.get(event.uid)
+    if (!detail) return event
+    return {
+      ...event,
+      organizer: detail.organizer ?? event.organizer,
+      attendees: detail.attendees.length > 0 ? detail.attendees : event.attendees,
+      description: event.description ?? cleanNotes(detail.description?.replace(/\n*SALESOS:rec[A-Za-z0-9]+\s*$/, '')),
+      url: event.url ?? detail.meetLink,
+    }
+  })
+}
+
 type SourceResult = { events: ExternalCalendarEvent[] } | { code: string }
 
 async function readSource(source: CalendarSource, from: Date, to: Date): Promise<SourceResult> {
@@ -88,12 +126,15 @@ async function readSource(source: CalendarSource, from: Date, to: Date): Promise
       logger.error('external_calendar_fetch_failed', { owner: source.owner, status: response.status })
       return { code: `HTTP_${response.status}` }
     }
-    const text = await response.text()
+    // Decode as UTF-8 explicitly: accents must survive whatever charset the response announces
+    const text = new TextDecoder('utf-8').decode(await response.arrayBuffer())
     if (!text.includes('BEGIN:VCALENDAR')) {
       logger.error('external_calendar_not_ics', { owner: source.owner })
       return { code: 'PAS_UN_AGENDA_ICAL' }
     }
-    const events = eventsInWindow(parseIcs(text), from, to).map((event) => ({
+    const parsed = eventsInWindow(parseIcs(text), from, to)
+    const enriched = await withApiDetails(parsed, source.owner, from, to)
+    const events = enriched.map((event) => ({
       ...event,
       id: `${source.owner}|${event.id}`,
       owner: source.owner,
