@@ -86,6 +86,7 @@ export default async function PlanningPage() {
 
   const external = externalPromise ? await externalPromise : null
   const externalStatus: ExternalCalendarStatus = external ? external.status : 'hidden'
+  const externalFailures = external?.status === 'error' ? external.failures : []
   const externalItems: PlanningItem[] = (external?.events ?? []).map((event) => ({
     source: 'EXTERNAL',
     external: true,
@@ -119,7 +120,7 @@ export default async function PlanningPage() {
         </p>
       </div>
 
-      <PlanningClient items={items} externalStatus={externalStatus} />
+      <PlanningClient items={items} externalStatus={externalStatus} externalFailures={externalFailures} />
     </div>
   )
 }
