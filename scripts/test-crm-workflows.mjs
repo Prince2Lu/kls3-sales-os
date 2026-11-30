@@ -936,6 +936,7 @@ await test('Google Agenda : jeton du compte de service signé et appels API sans
   assert.equal(insert.init.headers.Authorization, 'Bearer tok')
   assert.equal(calls.filter((call) => call.url.includes('oauth2')).length, 1) // token reused
   assert.equal(gc.readServiceAccount({ GOOGLE_SERVICE_ACCOUNT_JSON: 'pas du json' }), null)
+})
 await test('Agenda externe: adresse copiée-collée tolérée et code de diagnostic sans secret (#45)', async () => {
   const env = { GOOGLE_CALENDAR_ICS_URL: '  "webcal://calendar.google.com/calendar/ical/abc-secret/basic.ics"  ', GOOGLE_CALENDAR_OWNER: 'Eric' }
   let status = 200
