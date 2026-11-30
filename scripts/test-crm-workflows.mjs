@@ -1015,6 +1015,8 @@ await test('Planning: accents réparés, notes Google lisibles (HTML, bloc Meet)
   assert.equal(merged.attendees.length, 1)
   assert.equal(merged.description, 'Notes') // iCal notes kept
   assert.equal(merged.url, 'https://meet.google.com/xyz')
+  const [calendarOwned] = external.mergeEventDetails([event], [{ iCalUID: 'abc@google.com', startMs: 0, organizer: { name: 'Agenda', email: 'x1@group.calendar.google.com' }, attendees: [], description: null, meetLink: null }])
+  assert.equal(calendarOwned.organizer, null)
   const [untouched] = external.mergeEventDetails([event], [])
   assert.equal(untouched.attendees.length, 0)
 })
