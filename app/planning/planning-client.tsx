@@ -17,8 +17,14 @@ type ViewMode = 'week' | 'month'
 type OwnerFilter = 'ALL' | Owner
 type TypeFilter = 'ALL' | 'MEETING' | 'TASK'
 
-interface PlanningItem {
+export interface PlanningItem {
   id: string
+  /** TASK = Sales OS task; EXTERNAL = read-only event from the external calendar (Trello #45) */
+  source: 'TASK' | 'EXTERNAL'
+  external?: boolean
+  endAt?: string | null
+  allDay?: boolean
+  location?: string | null
   dueAt: string
   type: TaskType
   owner: Owner
@@ -35,8 +41,11 @@ interface PlanningItem {
   href: string
 }
 
+export type ExternalCalendarStatus = 'disabled' | 'ok' | 'error' | 'hidden'
+
 interface PlanningClientProps {
   items: PlanningItem[]
+  externalStatus: ExternalCalendarStatus
 }
 
 const WEEKDAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']
@@ -103,7 +112,13 @@ function formatHeader(date: Date, mode: ViewMode) {
   })}`
 }
 
+function itemTime(item: PlanningItem) {
+  if (item.allDay) return 'Journée'
+  return item.endAt ? `${formatTime(item.dueAt)}–${formatTime(item.endAt)}` : formatTime(item.dueAt)
+}
+
 function itemLabel(item: PlanningItem) {
+  if (item.source === 'EXTERNAL') return item.notes || 'Rendez-vous'
   if (item.type === 'MEETING') {
     return item.companyName ? `RDV — ${item.companyName}` : 'Rendez-vous'
   }
@@ -121,6 +136,29 @@ function ItemCard({
   compact?: boolean
   onReschedule?: (item: PlanningItem) => void
 }) {
+  if (item.source === 'EXTERNAL') {
+    return (
+      <div
+        className="block rounded-lg border border-dashed border-accent/40 bg-card p-2"
+        title={[itemLabel(item), item.location].filter(Boolean).join(' · ')}
+      >
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className="text-[11px] font-medium shrink-0">{compact ? (item.allDay ? 'Journée' : formatTime(item.dueAt)) : itemTime(item)}</span>
+          <span className="text-xs font-medium truncate">{itemLabel(item)}</span>
+        </div>
+        {!compact && (
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+            <Badge variant="accent">Agenda</Badge>
+            {item.owner && <span className="text-[11px] text-text-muted">{item.owner}</span>}
+            {item.location && (
+              <span className="text-[11px] text-text-muted truncate">· {item.location}</span>
+            )}
+          </div>
+        )}
+      </div>
+    )
+  }
+
   const link = (
     <Link
       href={item.href}
@@ -235,13 +273,13 @@ function RescheduleModal({
   )
 }
 
-export function PlanningClient({ items }: PlanningClientProps) {
+export function PlanningClient({ items, externalStatus }: PlanningClientProps) {
   const [viewMode, setViewMode] = useState<ViewMode>('week')
   const [cursor, setCursor] = useState(() => new Date())
   const [ownerFilter, setOwnerFilter] = useState<OwnerFilter>('ALL')
   // Owners present in the planning (no hardcoded names: Trello #53)
   const planningOwners = useMemo(
-    () => [...new Set(items.map((item) => item.owner).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr')),
+    () => [...new Set(items.filter((item) => item.source === 'TASK').map((item) => item.owner).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr')),
     [items]
   )
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('ALL')
@@ -250,11 +288,11 @@ export function PlanningClient({ items }: PlanningClientProps) {
   const planningBusinessLines = useMemo(() => {
     const map = new Map<string, string>()
     for (const item of items) {
-      if (item.businessLineId) map.set(item.businessLineId, item.businessLineName || item.businessLineId)
+      if (item.source === 'TASK' && item.businessLineId) map.set(item.businessLineId, item.businessLineName || item.businessLineId)
     }
     return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1], 'fr'))
   }, [items])
-  const hasItemsWithoutBusinessLine = useMemo(() => items.some((item) => !item.businessLineId), [items])
+  const hasItemsWithoutBusinessLine = useMemo(() => items.some((item) => item.source === 'TASK' && !item.businessLineId), [items])
   const router = useRouter()
   const [rescheduleItem, setRescheduleItem] = useState<PlanningItem | null>(null)
 
@@ -540,11 +578,16 @@ export function PlanningClient({ items }: PlanningClientProps) {
         <div className="flex items-start gap-3">
           <CalendarDays className="w-5 h-5 text-accent mt-0.5" />
           <div>
-            <div className="text-sm font-medium">Calendrier externe</div>
+            <div className="text-sm font-medium">Agenda externe</div>
             <p className="text-xs text-text-muted mt-1">
-              Cette première version consolide les tâches et RDV déjà présents dans Sales OS.
-              La connexion à votre agenda externe sera ajoutée sur ce même planning après
-              identification du fournisseur de calendrier utilisé par KLS3.
+              {externalStatus === 'ok' &&
+                'Les rendez-vous marqués « Agenda » viennent de votre agenda Google, en lecture seule (mise à jour toutes les 5 minutes). Créez ou déplacez-les dans Google Agenda ou Thunderbird.'}
+              {externalStatus === 'error' &&
+                'L’agenda externe est momentanément indisponible. Les tâches Sales OS restent à jour ; réessayez dans quelques minutes.'}
+              {externalStatus === 'disabled' &&
+                'Aucun agenda externe n’est encore connecté. Le planning affiche les tâches et RDV saisis dans Sales OS.'}
+              {externalStatus === 'hidden' &&
+                'Le planning affiche les tâches et RDV saisis dans Sales OS.'}
             </p>
           </div>
         </div>
