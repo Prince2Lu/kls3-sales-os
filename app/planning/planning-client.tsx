@@ -1,30 +1,46 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
+import { CalendarDays, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import type { Owner, Priority, TaskType } from '@/types/domain'
 import { getFrenchTaskType } from '@/lib/utils/french-labels'
 import { matchesPlanningFilters, NO_BUSINESS_LINE, parisDateTimeParts } from '@/lib/utils/planning-filters'
+import { layoutDay, SLOT_MINUTES, visibleRange } from '@/lib/utils/planning-layout'
 import { createISOFromParisDateTime } from '@/lib/utils/timezone'
 import { rescheduleTaskAction } from '@/lib/actions/task-actions'
 import { Card } from '@/components/ui/card'
 
-type ViewMode = 'week' | 'month'
+type ViewMode = 'day' | 'week' | 'month'
 type OwnerFilter = 'ALL' | Owner
 type TypeFilter = 'ALL' | 'MEETING' | 'TASK'
+
+export interface PlanningPerson {
+  name: string | null
+  email: string | null
+}
+
+export interface PlanningAttendee extends PlanningPerson {
+  status: string | null
+  optional: boolean
+}
 
 export interface PlanningItem {
   id: string
   /** TASK = Sales OS task; EXTERNAL = read-only event from the external calendar (Trello #45) */
   source: 'TASK' | 'EXTERNAL'
   external?: boolean
+  /** Event title (external events) */
+  title?: string | null
   endAt?: string | null
   allDay?: boolean
   location?: string | null
+  organizer?: PlanningPerson | null
+  attendees?: PlanningAttendee[]
+  url?: string | null
   dueAt: string
   type: TaskType
   owner: Owner
@@ -51,6 +67,16 @@ interface PlanningClientProps {
 }
 
 const WEEKDAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']
+/** Height of one 30-minute slot in the time grid */
+const SLOT_PX = 32
+const PRIORITY_LABELS: Record<string, string> = { LOW: 'Basse', MEDIUM: 'Moyenne', HIGH: 'Haute', URGENT: 'Urgente' }
+const ATTENDEE_STATUS: Record<string, string> = {
+  ACCEPTED: 'a accepté',
+  DECLINED: 'a refusé',
+  TENTATIVE: 'peut-être',
+  'NEEDS-ACTION': 'sans réponse',
+  DELEGATED: 'a délégué',
+}
 
 function startOfWeek(date: Date) {
   const result = new Date(date)
@@ -94,24 +120,34 @@ function formatTime(value: string) {
   })
 }
 
+function formatLongDate(value: string) {
+  return new Date(value).toLocaleDateString('fr-FR', {
+    timeZone: 'Europe/Paris',
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  })
+}
+
 function formatHeader(date: Date, mode: ViewMode) {
   if (mode === 'month') {
-    return date.toLocaleDateString('fr-FR', {
-      month: 'long',
-      year: 'numeric',
-    })
+    return date.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })
   }
-
+  if (mode === 'day') {
+    return date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+  }
   const start = startOfWeek(date)
   const end = addDays(start, 6)
-  return `${start.toLocaleDateString('fr-FR', {
-    day: '2-digit',
-    month: 'short',
-  })} – ${end.toLocaleDateString('fr-FR', {
+  return `${start.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' })} – ${end.toLocaleDateString('fr-FR', {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
   })}`
+}
+
+function minutesLabel(minutes: number) {
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
 }
 
 function itemTime(item: PlanningItem) {
@@ -120,85 +156,294 @@ function itemTime(item: PlanningItem) {
 }
 
 function itemLabel(item: PlanningItem) {
-  if (item.source === 'EXTERNAL') return item.notes || 'Rendez-vous'
+  if (item.source === 'EXTERNAL') return item.title || 'Rendez-vous'
   if (item.type === 'MEETING') {
-    return item.companyName ? `RDV — ${item.companyName}` : 'Rendez-vous'
+    const who = item.contactName || item.companyName
+    return who ? `RDV — ${who}` : 'Rendez-vous'
   }
-
   const type = getFrenchTaskType(item.type)
   return item.companyName ? `${type} — ${item.companyName}` : type
 }
 
+/** Default length shown in the grid when the item has no end (Sales OS tasks). */
+function defaultMinutes(item: PlanningItem) {
+  return item.type === 'MEETING' ? 60 : SLOT_MINUTES
+}
+
+/** Opaque tones for the time grid, so slot lines don't show through the blocks (same colors as itemTone over the card). */
+function gridTone(item: PlanningItem) {
+  if (item.source === 'EXTERNAL') return 'border-dashed border-accent/50 bg-[#171c28]'
+  if (item.type === 'MEETING') return 'border-accent/60 bg-[#1d263f]'
+  return 'border-border bg-card'
+}
+
+function itemTone(item: PlanningItem) {
+  if (item.source === 'EXTERNAL') return 'border-dashed border-accent/50 bg-accent/10'
+  if (item.type === 'MEETING') return 'border-accent/60 bg-accent/20'
+  return 'border-border bg-card'
+}
+
+/** Compact card used in the month view and the mobile week list. Clicking opens the detail. */
 function ItemCard({
   item,
   compact = false,
-  onReschedule,
+  onOpen,
 }: {
   item: PlanningItem
   compact?: boolean
-  onReschedule?: (item: PlanningItem) => void
+  onOpen: (item: PlanningItem) => void
 }) {
-  if (item.source === 'EXTERNAL') {
-    return (
-      <div
-        className="block rounded-lg border border-dashed border-accent/40 bg-card p-2"
-        title={[itemLabel(item), item.location].filter(Boolean).join(' · ')}
-      >
-        <div className="flex items-center gap-1.5 min-w-0">
-          <span className="text-[11px] font-medium shrink-0">{compact ? (item.allDay ? 'Journée' : formatTime(item.dueAt)) : itemTime(item)}</span>
-          <span className="text-xs font-medium truncate">{itemLabel(item)}</span>
-        </div>
-        {!compact && (
-          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-            <Badge variant="accent">Agenda</Badge>
-            {item.owner && <span className="text-[11px] text-text-muted">{item.owner}</span>}
-            {item.location && (
-              <span className="text-[11px] text-text-muted truncate">· {item.location}</span>
-            )}
-          </div>
-        )}
-      </div>
-    )
-  }
-
-  const link = (
-    <Link
-      href={item.href}
-      className="block rounded-lg border border-border bg-card p-2 hover:border-accent/50 transition-colors"
-      title={item.notes || itemLabel(item)}
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(item)}
+      className={
+        'w-full text-left block rounded-lg border p-2 hover:border-accent/70 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent ' +
+        itemTone(item)
+      }
+      title={itemLabel(item)}
     >
       <div className="flex items-center gap-1.5 min-w-0">
-        <span className="text-[11px] font-medium shrink-0">{formatTime(item.dueAt)}</span>
+        <span className="text-[11px] font-medium shrink-0">
+          {compact ? (item.allDay ? 'Journée' : formatTime(item.dueAt)) : itemTime(item)}
+        </span>
         <span className="text-xs font-medium truncate">{itemLabel(item)}</span>
       </div>
-
       {!compact && (
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
           <Badge variant={item.type === 'MEETING' ? 'accent' : 'muted'}>
-            {item.type === 'MEETING' ? 'RDV' : 'Tâche'}
+            {item.source === 'EXTERNAL' ? 'Agenda' : item.type === 'MEETING' ? 'RDV' : 'Tâche'}
           </Badge>
-          <span className="text-[11px] text-text-muted">{item.owner}</span>
-          {item.contactName && (
-            <span className="text-[11px] text-text-muted">· {item.contactName}</span>
-          )}
-          {item.businessLineName && (
-            <span className="text-[11px] text-text-muted">· {item.businessLineName}</span>
-          )}
+          {item.owner && <span className="text-[11px] text-text-muted">{item.owner}</span>}
+          {item.location && <span className="text-[11px] text-text-muted truncate">· {item.location}</span>}
+          {item.businessLineName && <span className="text-[11px] text-text-muted">· {item.businessLineName}</span>}
         </div>
       )}
-    </Link>
+    </button>
   )
-  if (compact || !onReschedule) return link
+}
+
+/** Day columns with 30-minute slots; items are positioned by their time and duration. */
+function TimeGrid({
+  days,
+  itemsByDay,
+  today,
+  onOpen,
+}: {
+  days: Date[]
+  itemsByDay: Map<string, PlanningItem[]>
+  today: Date
+  onOpen: (item: PlanningItem) => void
+}) {
+  const perDay = days.map((day) => {
+    const dayItems = itemsByDay.get(dateKey(day)) || []
+    const allDay = dayItems.filter((item) => item.allDay)
+    const timed = dayItems.filter((item) => !item.allDay)
+    const placed = layoutDay(
+      timed.map((item) => ({ id: item.id, start: item.dueAt, end: item.endAt, defaultMinutes: defaultMinutes(item) }))
+    )
+    return { day, allDay, timed, placed }
+  })
+  const range = visibleRange(perDay.flatMap((entry) => entry.placed))
+  const slots = Array.from({ length: (range.end - range.start) / SLOT_MINUTES }, (_, index) => range.start + index * SLOT_MINUTES)
+  const height = slots.length * SLOT_PX
+  const hasAllDay = perDay.some((entry) => entry.allDay.length > 0)
+  const columns = `3.5rem repeat(${days.length}, minmax(0, 1fr))`
+
   return (
-    <div className="space-y-1">
-      {link}
-      <button
-        type="button"
-        onClick={() => onReschedule(item)}
-        className="text-[11px] text-accent hover:underline px-1"
+    <div>
+      <div className="grid border-b border-border" style={{ gridTemplateColumns: columns }}>
+        <div />
+        {perDay.map(({ day }) => (
+          <div key={day.toISOString()} className="px-2 py-2 text-center border-l border-border">
+            <div className="text-xs text-text-muted">{WEEKDAYS[(day.getDay() + 6) % 7]}</div>
+            <div className={'text-base font-semibold ' + (sameDay(day, today) ? 'text-accent' : '')}>{day.getDate()}</div>
+          </div>
+        ))}
+      </div>
+
+      {hasAllDay && (
+        <div className="grid border-b border-border" style={{ gridTemplateColumns: columns }}>
+          <div className="text-[10px] text-text-muted px-1 py-1.5 text-right">Journée</div>
+          {perDay.map(({ day, allDay }) => (
+            <div key={day.toISOString()} className="border-l border-border p-1 space-y-1">
+              {allDay.map((item) => <ItemCard key={item.id} item={item} compact onOpen={onOpen} />)}
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="max-h-[70vh] overflow-y-auto">
+        <div className="grid relative" style={{ gridTemplateColumns: columns, height }}>
+          <div className="relative">
+            {slots.map((minutes, index) =>
+              index === 0 ? null : (
+                <div
+                  key={minutes}
+                  className={'absolute right-1.5 -translate-y-1/2 text-[10px] ' + (minutes % 60 === 0 ? 'text-text-muted' : 'text-text-muted/50')}
+                  style={{ top: index * SLOT_PX }}
+                >
+                  {minutesLabel(minutes)}
+                </div>
+              )
+            )}
+          </div>
+          {perDay.map(({ day, timed, placed }) => {
+            const byId = new Map(timed.map((item) => [item.id, item]))
+            return (
+              <div key={day.toISOString()} className="relative border-l border-border">
+                {slots.map((minutes, index) => (
+                  <div
+                    key={minutes}
+                    className={'absolute inset-x-0 border-t ' + (minutes % 60 === 0 ? 'border-white/10' : 'border-white/5 border-dashed')}
+                    style={{ top: index * SLOT_PX }}
+                  />
+                ))}
+                {placed.map((position) => {
+                  const item = byId.get(position.id)
+                  if (!item) return null
+                  const top = ((position.startMin - range.start) / SLOT_MINUTES) * SLOT_PX
+                  const blockHeight = Math.max(SLOT_PX - 2, ((position.endMin - position.startMin) / SLOT_MINUTES) * SLOT_PX - 2)
+                  const width = 100 / position.columns
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => onOpen(item)}
+                      title={`${itemTime(item)} · ${itemLabel(item)}`}
+                      className={
+                        'absolute z-10 flex flex-col justify-start rounded-md border px-1.5 py-0.5 text-left overflow-hidden hover:border-accent transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent ' +
+                        gridTone(item)
+                      }
+                      style={{ top: top + 1, height: blockHeight, left: `calc(${position.column * width}% + 2px)`, width: `calc(${width}% - 4px)` }}
+                    >
+                      <div className="text-[10px] text-text-muted leading-tight">{itemTime(item)}</div>
+                      <div className="text-[11px] font-medium leading-tight truncate">{itemLabel(item)}</div>
+                      {blockHeight > 2 * SLOT_PX && item.location && (
+                        <div className="text-[10px] text-text-muted leading-tight truncate">{item.location}</div>
+                      )}
+                    </button>
+                  )
+                })}
+              </div>
+            )
+          })}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[6.5rem_1fr] gap-3 text-sm">
+      <dt className="text-text-muted">{label}</dt>
+      <dd className="min-w-0 break-words">{children}</dd>
+    </div>
+  )
+}
+
+function personLabel(person: PlanningPerson) {
+  if (person.name && person.email) return `${person.name} <${person.email}>`
+  return person.name || person.email || '—'
+}
+
+/** Everything known about one item: invitees, place and notes for agenda events; CRM context for tasks. */
+function ItemDetail({
+  item,
+  onClose,
+  onReschedule,
+}: {
+  item: PlanningItem
+  onClose: () => void
+  onReschedule: (item: PlanningItem) => void
+}) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  const external = item.source === 'EXTERNAL'
+  const attendees = item.attendees ?? []
+  const notes = item.notes?.trim()
+
+  return (
+    <div className="fixed inset-0 modal-backdrop z-[80] flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={onClose}>
+      <Card
+        className="w-full sm:max-w-lg max-h-[85vh] overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6 space-y-4 rounded-b-none sm:rounded-b-2xl"
+        onClick={(event: React.MouseEvent) => event.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="planning-detail-title"
       >
-        Replanifier
-      </button>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <Badge variant={item.type === 'MEETING' ? 'accent' : 'muted'}>
+              {external ? `Agenda${item.owner ? ` ${item.owner}` : ''}` : item.type === 'MEETING' ? 'RDV Sales OS' : getFrenchTaskType(item.type)}
+            </Badge>
+            <h3 id="planning-detail-title" className="mt-2 text-lg font-bold font-syne break-words">{itemLabel(item)}</h3>
+            <p className="text-sm text-text-muted mt-1 first-letter:uppercase">
+              {formatLongDate(item.dueAt)} · {itemTime(item)}
+            </p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Fermer" className="p-1 rounded-md text-text-muted hover:text-text-primary">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <dl className="space-y-2">
+          {item.location && <DetailRow label="Lieu">{item.location}</DetailRow>}
+          {external && item.organizer && <DetailRow label="Organisateur">{personLabel(item.organizer)}</DetailRow>}
+          {external && attendees.length > 0 && (
+            <DetailRow label={`Invités (${attendees.length})`}>
+              <ul className="space-y-1">
+                {attendees.map((attendee, index) => (
+                  <li key={`${attendee.email}-${index}`}>
+                    {personLabel(attendee)}
+                    {(attendee.status || attendee.optional) && (
+                      <span className="text-text-muted">
+                        {' '}· {[attendee.status ? ATTENDEE_STATUS[attendee.status] || attendee.status.toLowerCase() : null, attendee.optional ? 'facultatif' : null].filter(Boolean).join(', ')}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </DetailRow>
+          )}
+          {!external && item.owner && <DetailRow label="Responsable">{item.owner}</DetailRow>}
+          {!external && item.contactName && <DetailRow label="Contact">{item.contactName}</DetailRow>}
+          {!external && item.companyName && <DetailRow label="Entreprise">{item.companyName}</DetailRow>}
+          {!external && item.opportunityName && <DetailRow label="Opportunité">{item.opportunityName}</DetailRow>}
+          {!external && item.businessLineName && <DetailRow label="Business Line">{item.businessLineName}</DetailRow>}
+          {!external && item.priority && <DetailRow label="Priorité">{PRIORITY_LABELS[item.priority] || item.priority}</DetailRow>}
+          {external && item.url && (
+            <DetailRow label="Lien">
+              <a href={item.url} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline break-all">{item.url}</a>
+            </DetailRow>
+          )}
+        </dl>
+
+        {notes && (
+          <div>
+            <div className="text-xs uppercase tracking-[0.16em] text-accent font-medium mb-1.5">Notes</div>
+            <p className="text-sm whitespace-pre-wrap break-words text-text-primary/90">{notes}</p>
+          </div>
+        )}
+
+        {external ? (
+          <p className="text-xs text-text-muted">
+            RDV de l’agenda Google, en lecture seule. Modifiez-le dans Google Agenda ou Thunderbird.
+          </p>
+        ) : (
+          <div className="flex flex-wrap justify-end gap-2 pt-1">
+            <Button type="button" size="sm" variant="ghost" onClick={() => onReschedule(item)}>Replanifier</Button>
+            <Link href={item.href} className="inline-flex items-center rounded-full bg-accent text-white text-sm px-4 py-1.5 hover:opacity-90">
+              Ouvrir la fiche
+            </Link>
+          </div>
+        )}
+      </Card>
     </div>
   )
 }
@@ -242,7 +487,7 @@ function RescheduleModal({
   }
 
   return (
-    <div className="fixed inset-0 modal-backdrop z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 modal-backdrop z-[80] flex items-center justify-center p-4">
       <Card className="max-w-md w-full p-4 sm:p-6 space-y-4">
         <form onSubmit={save} className="space-y-4">
           <div>
@@ -261,7 +506,7 @@ function RescheduleModal({
             </div>
             <div>
               <label htmlFor="reschedule-time" className="block text-sm font-medium mb-1">Heure</label>
-              <input id="reschedule-time" type="time" value={time} onChange={(e) => setTime(e.target.value)}
+              <input id="reschedule-time" type="time" step={1800} value={time} onChange={(e) => setTime(e.target.value)}
                 className="w-full px-3 py-2 bg-card border border-border rounded-md text-sm" />
             </div>
           </div>
@@ -298,6 +543,7 @@ export function PlanningClient({ items, externalStatus, externalFailures = [] }:
   const hasItemsWithoutBusinessLine = useMemo(() => items.some((item) => item.source === 'TASK' && !item.businessLineId), [items])
   const router = useRouter()
   const [rescheduleItem, setRescheduleItem] = useState<PlanningItem | null>(null)
+  const [detailItem, setDetailItem] = useState<PlanningItem | null>(null)
 
   const filteredItems = useMemo(
     () =>
@@ -313,11 +559,9 @@ export function PlanningClient({ items, externalStatus, externalFailures = [] }:
       const key = dateKey(new Date(item.dueAt))
       const existing = map.get(key) || []
       existing.push(item)
-      existing.sort(
-        (a, b) => new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime()
-      )
       map.set(key, existing)
     }
+    for (const list of map.values()) list.sort((a, b) => new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime())
     return map
   }, [filteredItems])
 
@@ -332,34 +576,30 @@ export function PlanningClient({ items, externalStatus, externalFailures = [] }:
     return Array.from({ length: 42 }, (_, index) => addDays(gridStart, index))
   }, [cursor])
 
-  const goPrevious = () =>
+  const step = (direction: 1 | -1) =>
     setCursor((current) =>
-      viewMode === 'week' ? addDays(current, -7) : addMonths(current, -1)
+      viewMode === 'day' ? addDays(current, direction) : viewMode === 'week' ? addDays(current, 7 * direction) : addMonths(current, direction)
     )
 
-  const goNext = () =>
-    setCursor((current) =>
-      viewMode === 'week' ? addDays(current, 7) : addMonths(current, 1)
-    )
+  const openDay = (day: Date) => { setCursor(day); setViewMode('day') }
 
   const today = new Date()
+  const views: [ViewMode, string][] = [['day', 'Jour'], ['week', 'Semaine'], ['month', 'Mois']]
 
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={goPrevious} title="Précédent">
+          <Button variant="ghost" size="sm" onClick={() => step(-1)} title="Précédent" aria-label="Précédent">
             <ChevronLeft className="w-4 h-4" />
           </Button>
           <Button variant="ghost" size="sm" onClick={() => setCursor(new Date())}>
             Aujourd’hui
           </Button>
-          <Button variant="ghost" size="sm" onClick={goNext} title="Suivant">
+          <Button variant="ghost" size="sm" onClick={() => step(1)} title="Suivant" aria-label="Suivant">
             <ChevronRight className="w-4 h-4" />
           </Button>
-          <div className="ml-1 text-lg font-semibold capitalize">
-            {formatHeader(cursor, viewMode)}
-          </div>
+          <div className="ml-1 text-lg font-semibold capitalize">{formatHeader(cursor, viewMode)}</div>
         </div>
 
         <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2">
@@ -391,6 +631,7 @@ export function PlanningClient({ items, externalStatus, externalFailures = [] }:
           <select
             value={typeFilter}
             onChange={(event) => setTypeFilter(event.target.value as TypeFilter)}
+            aria-label="Type"
             className="w-full sm:w-auto px-3 py-2 bg-card border border-border rounded-lg text-sm"
           >
             <option value="ALL">RDV + tâches</option>
@@ -398,166 +639,113 @@ export function PlanningClient({ items, externalStatus, externalFailures = [] }:
             <option value="TASK">Tâches uniquement</option>
           </select>
 
-          <div className="flex w-full sm:w-auto rounded-lg border border-border overflow-hidden">
-            <button
-              type="button"
-              onClick={() => setViewMode('week')}
-              className={
-                'flex-1 sm:flex-none px-3 py-2 text-sm ' +
-                (viewMode === 'week'
-                  ? 'bg-accent text-white'
-                  : 'bg-card text-text-primary')
-              }
-            >
-              Semaine
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('month')}
-              className={
-                'flex-1 sm:flex-none px-3 py-2 text-sm ' +
-                (viewMode === 'month'
-                  ? 'bg-accent text-white'
-                  : 'bg-card text-text-primary')
-              }
-            >
-              Mois
-            </button>
+          <div className="flex w-full sm:w-auto rounded-lg border border-border overflow-hidden" role="group" aria-label="Vue">
+            {views.map(([mode, label]) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setViewMode(mode)}
+                aria-pressed={viewMode === mode}
+                className={'flex-1 sm:flex-none px-3 py-2 text-sm ' + (viewMode === mode ? 'bg-accent text-white' : 'bg-card text-text-primary')}
+              >
+                {label}
+              </button>
+            ))}
           </div>
         </div>
       </div>
 
       <div className="rounded-xl border border-border bg-card overflow-hidden">
-        {viewMode === 'week' ? (
-          <div className="grid grid-cols-1 md:grid-cols-7">
-            {weekDays.map((day) => {
-              const dayItems = itemsByDay.get(dateKey(day)) || []
-              const isToday = sameDay(day, today)
+        {viewMode === 'day' && (
+          <TimeGrid days={[cursor]} itemsByDay={itemsByDay} today={today} onOpen={setDetailItem} />
+        )}
 
-              return (
-                <div
-                  key={day.toISOString()}
-                  className="min-h-48 border-b border-border md:border-b-0 md:border-r last:border-r-0 p-3"
-                >
-                  <div className="flex items-center justify-between mb-3">
-                    <div>
-                      <div className="text-xs text-text-muted">
-                        {WEEKDAYS[(day.getDay() + 6) % 7]}
-                      </div>
-                      <div
-                        className={
-                          'text-lg font-semibold ' +
-                          (isToday ? 'text-accent' : '')
-                        }
-                      >
-                        {day.getDate()}
-                      </div>
+        {viewMode === 'week' && (
+          <>
+            <div className="hidden md:block">
+              <TimeGrid days={weekDays} itemsByDay={itemsByDay} today={today} onOpen={setDetailItem} />
+            </div>
+            <div className="md:hidden divide-y divide-border">
+              {weekDays.map((day) => {
+                const dayItems = itemsByDay.get(dateKey(day)) || []
+                return (
+                  <div key={day.toISOString()} className="p-3">
+                    <button
+                      type="button"
+                      onClick={() => openDay(day)}
+                      className={'mb-2 text-sm font-semibold capitalize hover:underline ' + (sameDay(day, today) ? 'text-accent' : '')}
+                    >
+                      {day.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}
+                    </button>
+                    <div className="space-y-2">
+                      {dayItems.length === 0 ? (
+                        <div className="text-xs text-text-muted">—</div>
+                      ) : (
+                        dayItems.map((item) => <ItemCard key={item.id} item={item} onOpen={setDetailItem} />)
+                      )}
                     </div>
-                    {dayItems.length > 0 && (
-                      <Badge variant="muted">{dayItems.length}</Badge>
-                    )}
                   </div>
+                )
+              })}
+            </div>
+          </>
+        )}
 
-                  <div className="space-y-2">
-                    {dayItems.length === 0 ? (
-                      <div className="text-xs text-text-muted">—</div>
-                    ) : (
-                      dayItems.map((item) => <ItemCard key={item.id} item={item} onReschedule={setRescheduleItem} />)
-                    )}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        ) : (
+        {viewMode === 'month' && (
           <>
             <div className="md:hidden divide-y divide-border">
               {monthDays
-                .filter(
-                  (day) =>
-                    day.getMonth() === cursor.getMonth() &&
-                    (itemsByDay.get(dateKey(day)) || []).length > 0
-                )
+                .filter((day) => day.getMonth() === cursor.getMonth() && (itemsByDay.get(dateKey(day)) || []).length > 0)
                 .map((day) => {
                   const dayItems = itemsByDay.get(dateKey(day)) || []
-                  const isToday = sameDay(day, today)
-
                   return (
                     <div key={day.toISOString()} className="p-3">
                       <div className="flex items-center justify-between mb-2">
-                        <div
-                          className={
-                            'text-sm font-semibold capitalize ' +
-                            (isToday ? 'text-accent' : '')
-                          }
+                        <button
+                          type="button"
+                          onClick={() => openDay(day)}
+                          className={'text-sm font-semibold capitalize hover:underline ' + (sameDay(day, today) ? 'text-accent' : '')}
                         >
-                          {day.toLocaleDateString('fr-FR', {
-                            weekday: 'long',
-                            day: 'numeric',
-                            month: 'long',
-                          })}
-                        </div>
+                          {day.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}
+                        </button>
                         <Badge variant="muted">{dayItems.length}</Badge>
                       </div>
                       <div className="space-y-2">
-                        {dayItems.map((item) => (
-                          <ItemCard key={item.id} item={item} onReschedule={setRescheduleItem} />
-                        ))}
+                        {dayItems.map((item) => <ItemCard key={item.id} item={item} onOpen={setDetailItem} />)}
                       </div>
                     </div>
                   )
                 })}
-
-              {monthDays.filter(
-                (day) =>
-                  day.getMonth() === cursor.getMonth() &&
-                  (itemsByDay.get(dateKey(day)) || []).length > 0
-              ).length === 0 && (
-                <div className="p-8 text-center text-sm text-text-muted">
-                  Aucun élément planifié ce mois-ci.
-                </div>
+              {monthDays.filter((day) => day.getMonth() === cursor.getMonth() && (itemsByDay.get(dateKey(day)) || []).length > 0).length === 0 && (
+                <div className="p-8 text-center text-sm text-text-muted">Aucun élément planifié ce mois-ci.</div>
               )}
             </div>
 
             <div className="hidden md:grid grid-cols-7">
               {WEEKDAYS.map((label) => (
-                <div
-                  key={label}
-                  className="px-2 py-2 text-center text-xs font-medium text-text-muted border-b border-border"
-                >
+                <div key={label} className="px-2 py-2 text-center text-xs font-medium text-text-muted border-b border-border">
                   {label}
                 </div>
               ))}
-
               {monthDays.map((day) => {
                 const dayItems = itemsByDay.get(dateKey(day)) || []
                 const inCurrentMonth = day.getMonth() === cursor.getMonth()
-                const isToday = sameDay(day, today)
-
                 return (
-                  <div
-                    key={day.toISOString()}
-                    className={
-                      'min-h-28 border-b border-r border-border p-2 ' +
-                      (!inCurrentMonth ? 'opacity-45' : '')
-                    }
-                  >
-                    <div
-                      className={
-                        'mb-1 text-xs font-medium ' + (isToday ? 'text-accent' : '')
-                      }
+                  <div key={day.toISOString()} className={'min-h-28 border-b border-r border-border p-2 ' + (!inCurrentMonth ? 'opacity-45' : '')}>
+                    <button
+                      type="button"
+                      onClick={() => openDay(day)}
+                      className={'mb-1 text-xs font-medium hover:underline ' + (sameDay(day, today) ? 'text-accent' : '')}
+                      aria-label={`Voir le ${day.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })} heure par heure`}
                     >
                       {day.getDate()}
-                    </div>
-
+                    </button>
                     <div className="space-y-1">
-                      {dayItems.slice(0, 3).map((item) => (
-                        <ItemCard key={item.id} item={item} compact />
-                      ))}
+                      {dayItems.slice(0, 3).map((item) => <ItemCard key={item.id} item={item} compact onOpen={setDetailItem} />)}
                       {dayItems.length > 3 && (
-                        <div className="text-[11px] text-text-muted px-1">
+                        <button type="button" onClick={() => openDay(day)} className="text-[11px] text-text-muted px-1 hover:underline">
                           + {dayItems.length - 3} autre(s)
-                        </div>
+                        </button>
                       )}
                     </div>
                   </div>
@@ -567,6 +755,15 @@ export function PlanningClient({ items, externalStatus, externalFailures = [] }:
           </>
         )}
       </div>
+
+      {detailItem && (
+        <ItemDetail
+          key={detailItem.id}
+          item={detailItem}
+          onClose={() => setDetailItem(null)}
+          onReschedule={(item) => { setDetailItem(null); setRescheduleItem(item) }}
+        />
+      )}
 
       {rescheduleItem && (
         <RescheduleModal
