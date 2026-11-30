@@ -279,7 +279,7 @@ export function PlanningClient({ items, externalStatus }: PlanningClientProps) {
   const [ownerFilter, setOwnerFilter] = useState<OwnerFilter>('ALL')
   // Owners present in the planning (no hardcoded names: Trello #53)
   const planningOwners = useMemo(
-    () => [...new Set(items.filter((item) => item.source === 'TASK').map((item) => item.owner).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr')),
+    () => [...new Set(items.map((item) => item.owner).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr')),
     [items]
   )
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('ALL')
@@ -581,9 +581,9 @@ export function PlanningClient({ items, externalStatus }: PlanningClientProps) {
             <div className="text-sm font-medium">Agenda externe</div>
             <p className="text-xs text-text-muted mt-1">
               {externalStatus === 'ok' &&
-                'Les rendez-vous marqués « Agenda » viennent de votre agenda Google, en lecture seule (mise à jour toutes les 5 minutes). Créez ou déplacez-les dans Google Agenda ou Thunderbird.'}
+                'Les rendez-vous marqués « Agenda » viennent des agendas Google de l’équipe, en lecture seule (mise à jour toutes les 5 minutes). Créez ou déplacez-les dans Google Agenda ou Thunderbird.'}
               {externalStatus === 'error' &&
-                'L’agenda externe est momentanément indisponible. Les tâches Sales OS restent à jour ; réessayez dans quelques minutes.'}
+                'Un agenda externe est momentanément indisponible. Les tâches Sales OS et les autres agendas restent affichés ; réessayez dans quelques minutes.'}
               {externalStatus === 'disabled' &&
                 'Aucun agenda externe n’est encore connecté. Le planning affiche les tâches et RDV saisis dans Sales OS.'}
               {externalStatus === 'hidden' &&

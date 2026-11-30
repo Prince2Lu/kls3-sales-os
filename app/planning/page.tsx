@@ -8,7 +8,7 @@ import {
 } from '@/lib/airtable'
 import { PlanningClient, type ExternalCalendarStatus, type PlanningItem } from './planning-client'
 import { currentRole, MANAGER_ROLES } from '@/lib/auth/roles'
-import { externalCalendarOwner, getExternalCalendarPlanningEvents } from '@/lib/calendar/external-calendar'
+import { getExternalCalendarPlanningEvents } from '@/lib/calendar/external-calendar'
 import { currentBusinessLineScope } from '@/lib/auth/business-line-scope-server'
 import { scopeCrmData } from '@/lib/auth/business-line-scope'
 
@@ -86,7 +86,6 @@ export default async function PlanningPage() {
 
   const external = externalPromise ? await externalPromise : null
   const externalStatus: ExternalCalendarStatus = external ? external.status : 'hidden'
-  const externalOwner = externalCalendarOwner()
   const externalItems: PlanningItem[] = (external?.events ?? []).map((event) => ({
     source: 'EXTERNAL',
     external: true,
@@ -96,7 +95,7 @@ export default async function PlanningPage() {
     allDay: event.allDay,
     location: event.location,
     type: 'MEETING',
-    owner: (externalOwner ?? '') as PlanningItem['owner'],
+    owner: event.owner as PlanningItem['owner'],
     priority: null,
     notes: event.title,
     companyId: null,

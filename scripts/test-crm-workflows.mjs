@@ -833,4 +833,30 @@ await test('Planning: les RDV de l’agenda externe ignorent les filtres Busines
   assert.equal(planningFilters.matchesPlanningFilters(event, { ...all, businessLine: 'blFI' }), false)
   assert.equal(planningFilters.matchesPlanningFilters(event, { ...all, businessLine: planningFilters.NO_BUSINESS_LINE }), false)
 })
+await test('Agenda externe: un agenda Google par personne, un agenda en panne n’efface pas les autres (#45)', async () => {
+  const env = {
+    GOOGLE_CALENDAR_ICS_URL: 'https://calendar.google.com/calendar/ical/main-secret/basic.ics', GOOGLE_CALENDAR_OWNER: 'Eric',
+    GOOGLE_CALENDAR_ICS_URL_LILIAN: 'https://calendar.google.com/calendar/ical/second-secret/basic.ics',
+  }
+  const logs = []
+  const fakeConsole = { ...console, error: (line) => logs.push(line), warn: (line) => logs.push(line), info: () => {} }
+  let failing = ''
+  const external = await load('lib/calendar/external-calendar.ts', {}, {
+    process: { env }, console: fakeConsole, AbortSignal,
+    fetch: async (url) => url.includes(failing) && failing ? { ok: false, status: 500, text: async () => '' } : { ok: true, status: 200, text: async () => sampleIcs },
+  })
+  assert.equal(external.externalCalendarSources(env).map((source) => source.owner).join(','), 'Eric,Lilian')
+  assert.equal(external.externalCalendarSources({ GOOGLE_CALENDAR_ICS_URL_JEAN_PIERRE: 'https://x' })[0].owner, 'Jean Pierre')
+  const from = new Date('2026-11-30T00:00:00Z'); const to = new Date('2026-12-31T00:00:00Z')
+  const both = await external.getExternalCalendarEvents(from, to)
+  assert.equal(both.status, 'ok')
+  const owners = new Set(both.events.map((event) => event.owner))
+  assert.ok(owners.has('Eric') && owners.has('Lilian'))
+  assert.equal(new Set(both.events.map((event) => event.id)).size, both.events.length)
+  failing = 'second-secret'
+  const partial = await external.getExternalCalendarEvents(from, to)
+  assert.equal(partial.status, 'error'); assert.ok(partial.events.length > 0)
+  assert.ok(partial.events.every((event) => event.owner === 'Eric'))
+  assert.ok(logs.every((line) => !line.includes('secret')))
+})
 console.log(`${tests} CRM regression tests passed`)
