@@ -230,6 +230,7 @@ function RescheduleModal({
     try {
       const result = await rescheduleTaskAction(item.id, createISOFromParisDateTime(date, time || undefined))
       if (!result.success) { setError(result.error || 'Impossible de replanifier.'); return }
+      if (result.warning) { setError(result.warning); setPending(false); setTimeout(onDone, 2500); return }
       onDone()
     } catch {
       setError('Impossible de replanifier. Réessayez.')

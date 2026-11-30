@@ -14,6 +14,8 @@ export interface CalendarEvent {
   start: string // ISO instant
   end: string | null // ISO instant
   allDay: boolean
+  /** Sales OS task id when the event was created from Sales OS (marker in DESCRIPTION) */
+  salesOsTaskId: string | null
 }
 
 interface IcsDate {
@@ -30,6 +32,7 @@ interface RawEvent {
   uid: string
   summary: string
   location: string | null
+  description: string | null
   status: string | null
   start: IcsDate
   end: IcsDate | null
@@ -121,7 +124,7 @@ export function parseIcs(text: string): RawEvent[] {
   for (const line of unfold(text)) {
     if (!line) continue
     if (line === 'BEGIN:VEVENT') {
-      current = { exdates: [], rrule: null, recurrenceId: null, location: null, status: null, summary: '' }
+      current = { exdates: [], rrule: null, recurrenceId: null, location: null, description: null, status: null, summary: '' }
       depth = 0
       continue
     }
@@ -142,6 +145,7 @@ export function parseIcs(text: string): RawEvent[] {
       case 'UID': current.uid = value.trim(); break
       case 'SUMMARY': current.summary = unescapeText(value); break
       case 'LOCATION': current.location = unescapeText(value) || null; break
+      case 'DESCRIPTION': current.description = unescapeText(value) || null; break
       case 'STATUS': current.status = value.trim().toUpperCase(); break
       case 'DTSTART': current.start = parseIcsDate(value, params) ?? undefined; break
       case 'DTEND': current.end = parseIcsDate(value, params); break
@@ -263,6 +267,7 @@ export function eventsInWindow(raw: RawEvent[], from: Date, to: Date): CalendarE
       start: new Date(startMs).toISOString(),
       end: duration > 0 ? new Date(endMs).toISOString() : null,
       allDay: event.start.allDay,
+      salesOsTaskId: event.description?.match(/SALESOS:(rec[A-Za-z0-9]+)/)?.[1] ?? null,
     })
   }
 

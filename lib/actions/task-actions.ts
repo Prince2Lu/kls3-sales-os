@@ -7,6 +7,13 @@ import { getCurrentOwner } from '@/lib/utils/current-owner'
 import { revalidateCrmContext } from './crm-revalidation'
 import type { TaskType, Priority } from '@/types/domain'
 
+/** Trello #45: the task is saved; tell the user when its Google Calendar copy failed. */
+function calendarWarning(status: string | undefined): string | undefined {
+  return status === 'error'
+    ? 'RDV enregistré dans Sales OS, mais pas dans l’agenda Google. Il n’apparaîtra pas dans Thunderbird pour le moment.'
+    : undefined
+}
+
 /**
  * Create a manual task
  * Links to a contact, prospecting target or opportunity
@@ -37,7 +44,7 @@ export async function createManualTask(data: {
     if (!['LOW','MEDIUM','HIGH','URGENT'].includes(data.priority)) throw new Error('Priorité invalide.')
 
     // Create task with status TODO
-    await createTask({
+    const task = await createTask({
       coldCallTargetId: data.coldCallTargetId,
       opportunityId: data.opportunityId,
       contactId: data.contactId,
@@ -51,7 +58,7 @@ export async function createManualTask(data: {
 
     await revalidateCrmContext()
 
-    return { success: true }
+    return { success: true, warning: calendarWarning(task?.calendarSync) }
   } catch (error: any) {
     console.error('Error creating manual task:', error.message)
 
@@ -72,9 +79,9 @@ export async function rescheduleTaskAction(taskId: string, dueAt: string) {
     if (!Number.isFinite(Date.parse(dueAt))) return { success: false, error: 'Date invalide.' }
     const task = await getTaskById(taskId)
     if (task.status !== 'TODO') return { success: false, error: 'Seule une tâche à faire peut être replanifiée.' }
-    await updateTask(taskId, { dueAt })
+    const updated = await updateTask(taskId, { dueAt })
     await revalidateCrmContext()
-    return { success: true }
+    return { success: true, warning: calendarWarning(updated?.calendarSync) }
   } catch (error) {
     console.error('Error rescheduling task:', error instanceof Error ? error.message : error)
     return { success: false, error: 'Impossible de replanifier la tâche.' }

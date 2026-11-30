@@ -86,7 +86,11 @@ export default async function PlanningPage() {
 
   const external = externalPromise ? await externalPromise : null
   const externalStatus: ExternalCalendarStatus = external ? external.status : 'hidden'
-  const externalItems: PlanningItem[] = (external?.events ?? []).map((event) => ({
+  // Meetings created in Sales OS are copied to Google: show them once, as the Sales OS task
+  const taskIds = new Set(taskItems.map((item) => item.id))
+  const externalItems: PlanningItem[] = (external?.events ?? [])
+    .filter((event) => !event.salesOsTaskId || !taskIds.has(event.salesOsTaskId))
+    .map((event) => ({
     source: 'EXTERNAL',
     external: true,
     id: `ext:${event.id}`,

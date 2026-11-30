@@ -859,4 +859,82 @@ await test('Agenda externe: un agenda Google par personne, un agenda en panne n�
   assert.ok(partial.events.every((event) => event.owner === 'Eric'))
   assert.ok(logs.every((line) => !line.includes('secret')))
 })
+await test('RDV Sales OS → Google : agenda du responsable, création, déplacement, annulation (#45)', async () => {
+  const google = { events: [], calls: [] }
+  const fakeGoogle = `
+    export function readServiceAccount() { return globalThis.__env.GOOGLE_SERVICE_ACCOUNT_JSON ? { client_email: 'x', private_key: 'y' } : null }
+    export async function findTaskEvents(_a, calendarId, taskId) { return globalThis.__google.events.filter(e => e.calendarId === calendarId && e.taskId === taskId).map(e => ({ id: e.id, calendarId })) }
+    export async function insertEvent(_a, calendarId, input) { if (globalThis.__google.fail) throw new Error('GOOGLE_API_403'); globalThis.__google.calls.push('insert:' + calendarId); globalThis.__google.events.push({ id: 'ev' + globalThis.__google.events.length, calendarId, taskId: input.salesOsTaskId, input }) }
+    export async function patchEvent(_a, event, input) { globalThis.__google.calls.push('patch:' + event.calendarId); Object.assign(globalThis.__google.events.find(e => e.id === event.id), { input }) }
+    export async function deleteEvent(_a, event) { globalThis.__google.calls.push('delete:' + event.calendarId); globalThis.__google.events = globalThis.__google.events.filter(e => e.id !== event.id) }`
+  const env = { GOOGLE_SERVICE_ACCOUNT_JSON: '{}', GOOGLE_CALENDAR_ID: 'eric-cal', GOOGLE_CALENDAR_OWNER: 'Eric', GOOGLE_CALENDAR_ID_LILIAN: 'lilian-cal' }
+  const sync = await load('lib/calendar/meeting-sync.ts', { './google-calendar': fakeGoogle }, {
+    process: { env }, console: { ...console, error: () => {} }, globalThis: { __google: google, __env: env },
+  })
+  assert.equal(sync.calendarIdForOwner('Eric', env), 'eric-cal')
+  assert.equal(sync.calendarIdForOwner('Lilian', env), 'lilian-cal')
+  assert.equal(sync.calendarIdForOwner('Paul', env), null)
+  const context = async () => ({ title: 'Jean Dupont — Étude Martin', link: 'https://app.test/contacts/recC' })
+  const meeting = { id: 'recT1', type: 'MEETING', status: 'TODO', dueAt: '2026-12-02T09:00:00.000Z', owner: 'Eric', notes: 'Démo', contactId: 'recC' }
+  const input = sync.buildEventInput(meeting, await context())
+  assert.equal(input.summary, 'RDV — Jean Dupont — Étude Martin'); assert.equal(input.end, '2026-12-02T10:00:00.000Z')
+  assert.ok(input.description.includes('SALESOS:recT1'))
+  assert.equal(await sync.syncMeetingTask(meeting, context), 'synced')
+  assert.equal(google.events.length, 1); assert.equal(google.events[0].calendarId, 'eric-cal')
+  assert.equal(await sync.syncMeetingTask({ ...meeting, dueAt: '2026-12-03T09:00:00.000Z' }, context), 'synced')
+  assert.equal(google.events.length, 1); assert.equal(google.events[0].input.start, '2026-12-03T09:00:00.000Z')
+  assert.equal(await sync.syncMeetingTask({ ...meeting, owner: 'Lilian' }, context), 'synced')
+  assert.equal(google.events.length, 1); assert.equal(google.events[0].calendarId, 'lilian-cal')
+  assert.equal(await sync.syncMeetingTask({ ...meeting, owner: 'Lilian', status: 'CANCELLED' }, context), 'synced')
+  assert.equal(google.events.length, 0)
+  assert.equal(await sync.syncMeetingTask({ ...meeting, id: 'recT2', type: 'CALL' }, context), 'skipped')
+  google.fail = true
+  assert.equal(await sync.syncMeetingTask({ ...meeting, id: 'recT3' }, context), 'error')
+  google.fail = false
+  env.GOOGLE_SERVICE_ACCOUNT_JSON = ''
+  google.calls = []
+  assert.equal(await sync.syncMeetingTask({ ...meeting, id: 'recT4' }, context), 'skipped')
+  assert.equal(google.calls.length, 0)
+  assert.equal(sync.shouldSyncTaskUpdate(null, { priority: 'HIGH' }, { type: 'MEETING' }), false)
+  assert.equal(sync.shouldSyncTaskUpdate(null, { dueAt: 'x' }, { type: 'CALL' }), false)
+  assert.equal(sync.shouldSyncTaskUpdate(null, { type: 'CALL' }, { type: 'CALL' }), true)
+  assert.equal(sync.shouldSyncTaskUpdate(null, { status: 'DONE' }, { type: 'MEETING' }), true)
+})
+await test('Planning : un RDV créé dans Sales OS et recopié dans Google n’apparaît qu’une fois (#45)', () => {
+  const feed = ['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'UID:g1', 'DTSTART:20261202T090000Z', 'SUMMARY:RDV — Jean',
+    'DESCRIPTION:Démo\\n\\nCréé depuis Sales OS.\\n\\nSALESOS:recT1', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n')
+  const [event] = ics.eventsInWindow(ics.parseIcs(feed), new Date('2026-12-01T00:00:00Z'), new Date('2026-12-31T00:00:00Z'))
+  assert.equal(event.salesOsTaskId, 'recT1')
+})
+await test('Google Agenda : jeton du compte de service signé et appels API sans secret dans l’URL (#45)', async () => {
+  const { generateKeyPairSync, createVerify } = await import('node:crypto')
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } })
+  const env = { GOOGLE_SERVICE_ACCOUNT_JSON: JSON.stringify({ client_email: 'sales-os@test.iam.gserviceaccount.com', private_key: privateKey.replace(/\n/g, '\\n') }) }
+  const calls = []
+  const fetch = async (url, init) => {
+    calls.push({ url, init })
+    if (url.includes('oauth2')) {
+      const assertion = new URLSearchParams(init.body.toString()).get('assertion')
+      const [h, c, sig] = assertion.split('.')
+      const verifier = createVerify('RSA-SHA256'); verifier.update(`${h}.${c}`)
+      assert.ok(verifier.verify(publicKey, Buffer.from(sig.replace(/-/g, '+').replace(/_/g, '/'), 'base64')))
+      assert.equal(JSON.parse(Buffer.from(c, 'base64').toString()).scope, 'https://www.googleapis.com/auth/calendar.events')
+      return { ok: true, status: 200, json: async () => ({ access_token: 'tok', expires_in: 3600 }) }
+    }
+    if (init.method === 'GET') return { ok: true, status: 200, json: async () => ({ items: [{ id: 'e1' }, { id: 'e2', status: 'cancelled' }] }) }
+    return { ok: true, status: 200, json: async () => ({}) }
+  }
+  const gc = await load('lib/calendar/google-calendar.ts', {}, { process: { env }, fetch, Buffer, URLSearchParams, AbortSignal })
+  const account = gc.readServiceAccount(env)
+  assert.ok(account.private_key.includes('\n-----END'))
+  const found = await gc.findTaskEvents(account, 'cal@group.calendar.google.com', 'recT1')
+  assert.equal(found.length, 1); assert.equal(found[0].id, 'e1')
+  await gc.insertEvent(account, 'cal@group.calendar.google.com', { summary: 'RDV', description: 'd', start: '2026-12-02T09:00:00.000Z', end: '2026-12-02T10:00:00.000Z', salesOsTaskId: 'recT1' })
+  const insert = calls.find((call) => call.init.method === 'POST' && call.url.includes('/events'))
+  assert.ok(insert.url.endsWith('/calendars/cal%40group.calendar.google.com/events'))
+  assert.equal(JSON.parse(insert.init.body).extendedProperties.private.salesOsTaskId, 'recT1')
+  assert.equal(insert.init.headers.Authorization, 'Bearer tok')
+  assert.equal(calls.filter((call) => call.url.includes('oauth2')).length, 1) // token reused
+  assert.equal(gc.readServiceAccount({ GOOGLE_SERVICE_ACCOUNT_JSON: 'pas du json' }), null)
+})
 console.log(`${tests} CRM regression tests passed`)

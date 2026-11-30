@@ -360,6 +360,8 @@ export interface Task {
   owner: Owner
   createdAt: string
   completedAt: string | null
+  /** Trello #45: result of the copy to Google Calendar, set only on create/update of a meeting */
+  calendarSync?: 'synced' | 'skipped' | 'error'
 }
 
 // ============================================================================
