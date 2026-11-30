@@ -15,7 +15,7 @@ async function load(entry, mocks = {}, globals = {}) {
     } }],
   })
   const module = { exports: {} }
-  vm.runInNewContext(result.outputFiles[0].text, { module, exports: module.exports, require, console, Date, Intl, Set, Map, state, ...globals })
+  vm.runInNewContext(result.outputFiles[0].text, { module, exports: module.exports, require, console, Date, Intl, Set, Map, URL, state, ...globals })
   return module.exports
 }
 const state = { owner: 'Eric', created: [], updated: [], invalidations: [], activity: null }
@@ -858,5 +858,26 @@ await test('Agenda externe: un agenda Google par personne, un agenda en panne n�
   assert.equal(partial.status, 'error'); assert.ok(partial.events.length > 0)
   assert.ok(partial.events.every((event) => event.owner === 'Eric'))
   assert.ok(logs.every((line) => !line.includes('secret')))
+})
+await test('Agenda externe: adresse copiée-collée tolérée et code de diagnostic sans secret (#45)', async () => {
+  const env = { GOOGLE_CALENDAR_ICS_URL: '  "webcal://calendar.google.com/calendar/ical/abc-secret/basic.ics"  ', GOOGLE_CALENDAR_OWNER: 'Eric' }
+  let status = 200
+  const calls = []
+  const external = await load('lib/calendar/external-calendar.ts', {}, {
+    process: { env }, console: { ...console, error: () => {} }, AbortSignal, URL,
+    fetch: async (url) => { calls.push(url); return status === 200 ? { ok: true, status, text: async () => sampleIcs } : { ok: false, status, text: async () => '' } },
+  })
+  assert.equal(external.normalizeCalendarUrl('webcal://x.test/a.ics'), 'https://x.test/a.ics')
+  assert.equal(external.normalizeCalendarUrl('http://x.test/a.ics'), null)
+  assert.equal(external.normalizeCalendarUrl('Adresse secrète'), null)
+  const from = new Date('2026-11-30T00:00:00Z'); const to = new Date('2026-12-31T00:00:00Z')
+  assert.equal((await external.getExternalCalendarEvents(from, to)).status, 'ok')
+  assert.equal(calls[0], 'https://calendar.google.com/calendar/ical/abc-secret/basic.ics')
+  status = 404
+  const failed = await external.getExternalCalendarEvents(from, to)
+  assert.equal(failed.status, 'error')
+  assert.equal(JSON.stringify(failed.failures), JSON.stringify([{ owner: 'Eric', code: 'HTTP_404' }]))
+  env.GOOGLE_CALENDAR_ICS_URL = 'pas une adresse'
+  assert.equal((await external.getExternalCalendarEvents(from, to)).failures[0].code, 'ADRESSE_INVALIDE')
 })
 console.log(`${tests} CRM regression tests passed`)
