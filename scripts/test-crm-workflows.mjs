@@ -23,7 +23,9 @@ const mocks = {
   '@/lib/airtable': `export async function createActivity(data) { state.created.push(data) }
     export async function getActivityById() { return state.activity }
     export async function updateActivity(id, data) { state.updated.push({id, data}) }
-    export async function createTask(data) { state.created.push(data) }`,
+    export async function createTask(data) { state.created.push(data) }
+    export async function getTaskById(id) { return { id, status: state.taskStatus ?? 'TODO' } }
+    export async function updateTask(id, data) { state.updated.push({id, data}) }`,
   '@/lib/utils/current-owner': `export async function getCurrentOwner() { if (!state.owner) throw new Error('No session'); return state.owner }`,
   'next/cache': `export function revalidatePath(...args) { state.invalidations.push(args) }`,
 }
@@ -731,5 +733,35 @@ await test('Contact phones: pro first, then personal, then company switchboard (
   assert.equal(contactPhone.getCallablePhone(null, null), null)
   const contact = prospectingMappers.mapContact({ id: 'recC', createdTime: '2026-11-29T10:00:00Z', fields: { 'First Name': 'A', 'Last Name': 'B', Phone: '01', 'Personal Phone': '06' } })
   assert.equal(contact.phone, '01'); assert.equal(contact.personalPhone, '06')
+})
+const planningFilters = await load('lib/utils/planning-filters.ts')
+await test('Planning: Business Line filter and Paris date parts for rescheduling (#46)', () => {
+  const all = { owner: 'ALL', type: 'ALL', businessLine: 'ALL' }
+  const item = { owner: 'Lilian', type: 'CALL', businessLineId: 'blFI' }
+  const orphan = { owner: 'Eric', type: 'MEETING', businessLineId: null }
+  assert.equal(planningFilters.matchesPlanningFilters(item, all), true)
+  assert.equal(planningFilters.matchesPlanningFilters(item, { ...all, businessLine: 'blFI' }), true)
+  assert.equal(planningFilters.matchesPlanningFilters(item, { ...all, businessLine: 'blAAI' }), false)
+  assert.equal(planningFilters.matchesPlanningFilters(orphan, { ...all, businessLine: planningFilters.NO_BUSINESS_LINE }), true)
+  assert.equal(planningFilters.matchesPlanningFilters(item, { ...all, businessLine: planningFilters.NO_BUSINESS_LINE }), false)
+  assert.equal(planningFilters.matchesPlanningFilters(orphan, { ...all, type: 'TASK' }), false)
+  assert.equal(planningFilters.matchesPlanningFilters(item, { ...all, owner: 'Eric' }), false)
+  const winter = planningFilters.parisDateTimeParts('2026-12-01T08:30:00.000Z')
+  assert.equal(winter.date, '2026-12-01'); assert.equal(winter.time, '09:30')
+  const summer = planningFilters.parisDateTimeParts('2026-07-01T22:15:00.000Z')
+  assert.equal(summer.date, '2026-07-02'); assert.equal(summer.time, '00:15')
+})
+await test('Planning reschedule only moves the due date of a TODO task (#46)', async () => {
+  state.owner = 'Lilian'; state.updated = []; state.created = []
+  assert.equal((await tasks.rescheduleTaskAction('recT', 'not a date')).success, false)
+  state.taskStatus = 'DONE'
+  assert.equal((await tasks.rescheduleTaskAction('recT', '2026-12-02T09:00:00.000Z')).success, false)
+  state.taskStatus = 'TODO'
+  assert.equal((await tasks.rescheduleTaskAction('recT', '2026-12-02T09:00:00.000Z')).success, true)
+  assert.deepEqual(JSON.parse(JSON.stringify(state.updated)), [{ id: 'recT', data: { dueAt: '2026-12-02T09:00:00.000Z' } }])
+  assert.equal(state.created.length, 0)
+  state.owner = null
+  assert.equal((await tasks.rescheduleTaskAction('recT', '2026-12-02T09:00:00.000Z')).success, false)
+  state.owner = 'Eric'; delete state.taskStatus
 })
 console.log(`${tests} CRM regression tests passed`)
