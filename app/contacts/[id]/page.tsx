@@ -377,13 +377,17 @@ export default async function ContactPage({ params }: ContactPageProps) {
                         key={activity.id}
                         className="p-3 rounded-lg bg-white/5 space-y-1"
                       >
-                        <div className="flex items-center gap-2 text-sm">
-                          <Badge variant="muted">{getFrenchActivityType(activity.type)}</Badge>
-                          <span className="text-text-muted">
-                            {new Date(activity.date).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' })}
-                          </span>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2 text-sm min-w-0">
+                            <Badge variant="muted">{getFrenchActivityType(activity.type)}</Badge>
+                            <span className="text-text-muted">
+                              {new Date(activity.date).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'short' })}
+                            </span>
+                          </div>
+                          <div className="shrink-0">
+                            <EditActivityButton activity={activity} />
+                          </div>
                         </div>
-                        <EditActivityButton activity={activity} />
                         {activity.result && (
                           <div className="text-sm text-text-muted">
                             Résultat : {activity.result}
