@@ -46,6 +46,8 @@ export type ExternalCalendarStatus = 'disabled' | 'ok' | 'error' | 'hidden'
 interface PlanningClientProps {
   items: PlanningItem[]
   externalStatus: ExternalCalendarStatus
+  /** Non-secret diagnostics (agenda owner + code), shown to managers only */
+  externalFailures?: { owner: string; code: string }[]
 }
 
 const WEEKDAYS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']
@@ -274,7 +276,7 @@ function RescheduleModal({
   )
 }
 
-export function PlanningClient({ items, externalStatus }: PlanningClientProps) {
+export function PlanningClient({ items, externalStatus, externalFailures = [] }: PlanningClientProps) {
   const [viewMode, setViewMode] = useState<ViewMode>('week')
   const [cursor, setCursor] = useState(() => new Date())
   const [ownerFilter, setOwnerFilter] = useState<OwnerFilter>('ALL')
@@ -585,6 +587,13 @@ export function PlanningClient({ items, externalStatus }: PlanningClientProps) {
                 'Les rendez-vous marqués « Agenda » viennent des agendas Google de l’équipe, en lecture seule (mise à jour toutes les 5 minutes). Créez ou déplacez-les dans Google Agenda ou Thunderbird.'}
               {externalStatus === 'error' &&
                 'Un agenda externe est momentanément indisponible. Les tâches Sales OS et les autres agendas restent affichés ; réessayez dans quelques minutes.'}
+              {externalStatus === 'error' && externalFailures.length > 0 && (
+                <span className="block mt-1">
+                  {externalFailures
+                    .map((failure) => `${failure.owner ? `Agenda ${failure.owner}` : 'Agenda'} : ${failure.code}`)
+                    .join(' · ')}
+                </span>
+              )}
               {externalStatus === 'disabled' &&
                 'Aucun agenda externe n’est encore connecté. Le planning affiche les tâches et RDV saisis dans Sales OS.'}
               {externalStatus === 'hidden' &&
