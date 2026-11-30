@@ -6,6 +6,7 @@ import { cache } from 'react'
 import { unstable_cache } from 'next/cache'
 import { getTableUrl, getHeaders, TABLE_NAMES } from './config'
 import { formulaString } from './formula'
+import { shouldSyncTaskUpdate, syncMeetingTask, type MeetingContext } from '@/lib/calendar/meeting-sync'
 import type {
   AirtableRecord,
   AirtableListResponse,
@@ -1282,7 +1283,25 @@ export async function createTask(input: CreateTaskInput): Promise<Task> {
     TABLE_NAMES.TASKS,
     fields
   )
-  return mapTask(record)
+  const task = mapTask(record)
+  // Trello #45: copy meetings to the owner's Google Calendar (never blocks the CRM)
+  if (task.type === 'MEETING') task.calendarSync = await syncMeetingTask(task, loadMeetingContext)
+  return task
+}
+
+/** Title and link of a meeting for its Google Calendar copy (Trello #45). */
+async function loadMeetingContext(task: Task): Promise<MeetingContext> {
+  const [contact, opportunity] = await Promise.all([
+    task.contactId ? getContactById(task.contactId).catch(() => null) : null,
+    task.opportunityId ? getOpportunityById(task.opportunityId).catch(() => null) : null,
+  ])
+  const companyId = opportunity?.companyId || contact?.companyId || null
+  const company = companyId ? await getCompanyById(companyId).catch(() => null) : null
+  const person = contact ? [contact.firstName, contact.lastName].filter(Boolean).join(' ') : ''
+  const title = [person, company?.name].filter(Boolean).join(' — ') || opportunity?.name || ''
+  const base = (process.env.NEXT_PUBLIC_APP_URL || process.env.AUTH_URL || '').replace(/\/$/, '')
+  const path = opportunity ? `/prospects/${opportunity.id}` : contact ? `/contacts/${contact.id}` : companyId ? `/companies/${companyId}` : null
+  return { title, link: base && path ? `${base}${path}` : null }
 }
 
 export async function updateTask(
@@ -1313,7 +1332,9 @@ export async function updateTask(
     id,
     fields
   )
-  return mapTask(record)
+  const task = mapTask(record)
+  if (shouldSyncTaskUpdate(null, input, task)) task.calendarSync = await syncMeetingTask(task, loadMeetingContext)
+  return task
 }
 
 // ============================================================================

@@ -47,6 +47,7 @@ export function ContactWorkActions({ contacts }: { contacts: ContactChoice[] }) 
             const result = await createManualTask({ contactId, ...data })
             if (!result.success) { setError(result.error || 'Impossible de créer la tâche.'); return }
             setMode(null); router.refresh()
+            if (result.warning) setError(result.warning)
           } catch { setError('Impossible de créer la tâche. Réessayez.') }
           finally { setSaving(false) }
         }}
