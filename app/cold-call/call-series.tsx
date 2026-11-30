@@ -78,7 +78,7 @@ interface CallSeriesProps {
 type Step = { kind: 'call' } | { kind: 'follow-up'; result: ActivityResult } | { kind: 'done' }
 
 function formatDateTime(value: string) {
-  return new Date(value).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+  return new Date(value).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 }
 
 export function CallSeries({ items, targetsById, companiesMap, contactsMap, blMap, activitiesByTargetId, activities, tasks, onExit }: CallSeriesProps) {

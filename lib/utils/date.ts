@@ -54,6 +54,7 @@ export function isFuture(dateString: string): boolean {
  */
 export function formatFrenchDate(date: Date): string {
   return date.toLocaleDateString('fr-FR', {
+    timeZone: 'Europe/Paris',
     weekday: 'long',
     day: 'numeric',
     month: 'long',
@@ -67,6 +68,7 @@ export function formatFrenchDate(date: Date): string {
  */
 export function formatFrenchTime(date: Date): string {
   return date.toLocaleTimeString('fr-FR', {
+    timeZone: 'Europe/Paris',
     hour: '2-digit',
     minute: '2-digit',
   })

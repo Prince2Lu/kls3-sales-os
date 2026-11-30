@@ -96,6 +96,7 @@ export function RelationshipsSection({
                         {new Date(
                           relationship.lastInteraction
                         ).toLocaleDateString('fr-FR', {
+                          timeZone: 'Europe/Paris',
                           day: 'numeric',
                           month: 'short',
                         })}

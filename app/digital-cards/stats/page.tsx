@@ -32,6 +32,7 @@ function startForPeriod(period: string) {
 function fmtDate(value: string) {
   if (!value) return '—'
   return new Intl.DateTimeFormat('fr-FR', {
+    timeZone: 'Europe/Paris',
     day: '2-digit',
     month: '2-digit',
     hour: '2-digit',
@@ -271,7 +272,7 @@ export default async function CardStatsPage({
             return (
               <div key={day.date} className="grid grid-cols-[64px_1fr] sm:grid-cols-[90px_1fr_110px] items-center gap-2 sm:gap-3 text-sm">
                 <span className="text-muted-foreground">
-                  {new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit' }).format(new Date(day.date))}
+                  {new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: '2-digit', month: '2-digit' }).format(new Date(day.date))}
                 </span>
                 <div className="h-3 overflow-hidden rounded-full bg-muted">
                   <div

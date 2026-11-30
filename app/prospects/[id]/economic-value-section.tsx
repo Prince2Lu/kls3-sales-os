@@ -177,6 +177,7 @@ export function EconomicValueSection({
                 {/* Event date */}
                 <div className="text-xs text-text-muted">
                   {new Date(ve.eventDate).toLocaleDateString('fr-FR', {
+                    timeZone: 'Europe/Paris',
                     day: 'numeric',
                     month: 'long',
                     year: 'numeric',

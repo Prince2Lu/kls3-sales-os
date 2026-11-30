@@ -230,7 +230,7 @@ export function RelationshipsList({ relationships }: RelationshipsListProps) {
                         Dernière interaction :{' '}
                         {new Date(relationship.lastInteraction).toLocaleDateString(
                           'fr-FR',
-                          { day: 'numeric', month: 'short' }
+                          { timeZone: 'Europe/Paris', day: 'numeric', month: 'short' }
                         )}
                       </div>
                     ) : (
@@ -248,7 +248,7 @@ export function RelationshipsList({ relationships }: RelationshipsListProps) {
                           <span className="text-xs text-text-muted">
                             {new Date(relationship.nextActionDueAt).toLocaleDateString(
                               'fr-FR',
-                              { day: 'numeric', month: 'short' }
+                              { timeZone: 'Europe/Paris', day: 'numeric', month: 'short' }
                             )}
                           </span>
                         )}

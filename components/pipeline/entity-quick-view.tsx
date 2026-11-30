@@ -173,6 +173,7 @@ export function EntityQuickView({
                   </div>
                   <div className="text-text-muted text-xs">
                     {new Date(activity.date).toLocaleDateString('fr-FR', {
+                      timeZone: 'Europe/Paris',
                       day: 'numeric',
                       month: 'long',
                       year: 'numeric',
@@ -205,6 +206,7 @@ export function EntityQuickView({
                 </div>
                 <div className="text-text-muted">
                   {new Date(lastActivity.date).toLocaleDateString('fr-FR', {
+                    timeZone: 'Europe/Paris',
                     day: 'numeric',
                     month: 'long',
                     year: 'numeric',
@@ -243,6 +245,7 @@ export function EntityQuickView({
               {nextTask.dueAt && (
                 <div className="text-text-primary font-medium">
                   {new Date(nextTask.dueAt).toLocaleDateString('fr-FR', {
+                    timeZone: 'Europe/Paris',
                     day: 'numeric',
                     month: 'long',
                     year: 'numeric',

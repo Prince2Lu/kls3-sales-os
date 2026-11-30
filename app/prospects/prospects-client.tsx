@@ -475,6 +475,7 @@ export function ProspectsClient({
                           {nextAction.dueAt && (
                             <span className="text-xs ml-1">
                               {new Date(nextAction.dueAt).toLocaleDateString('fr-FR', {
+                                timeZone: 'Europe/Paris',
                                 day: 'numeric',
                                 month: 'short',
                               })}

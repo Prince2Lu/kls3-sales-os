@@ -160,7 +160,7 @@ export default async function RelationshipPage({ params }: RelationshipPageProps
             <div className="pt-4 border-t border-border">
               <div className="text-text-muted text-xs mb-1">Créée le</div>
               <div className="text-sm">
-                {new Date(relationship.createdAt).toLocaleDateString('fr-FR')}
+                {new Date(relationship.createdAt).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' })}
               </div>
             </div>
           </CardContent>
@@ -179,7 +179,7 @@ export default async function RelationshipPage({ params }: RelationshipPageProps
                 <div className="p-3 rounded-lg bg-white/5">
                   <div className="flex items-center gap-2 text-sm mb-1">
                     <span className="text-text-muted">
-                      {new Date(relationship.lastInteraction).toLocaleDateString('fr-FR')}
+                      {new Date(relationship.lastInteraction).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' })}
                     </span>
                   </div>
                   {(() => {
@@ -229,7 +229,7 @@ export default async function RelationshipPage({ params }: RelationshipPageProps
                         {nextTask.dueAt && (
                           <span className={`text-sm ${isOverdue ? 'text-red-500' : 'text-text-muted'}`}>
                             {isOverdue ? 'En retard - ' : ''}
-                            {new Date(nextTask.dueAt).toLocaleDateString('fr-FR')}
+                            {new Date(nextTask.dueAt).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' })}
                           </span>
                         )}
                       </div>
@@ -313,7 +313,7 @@ export default async function RelationshipPage({ params }: RelationshipPageProps
                       <div className="flex items-center gap-2 text-sm">
                         <Badge variant="muted">{activity.type}</Badge>
                         <span className="text-text-muted">
-                          {new Date(activity.date).toLocaleDateString('fr-FR')}
+                          {new Date(activity.date).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' })}
                         </span>
                       </div>
                       {activity.result && (
@@ -375,7 +375,7 @@ export default async function RelationshipPage({ params }: RelationshipPageProps
                                   : 'text-text-muted'
                               }`}
                             >
-                              {new Date(task.dueAt).toLocaleDateString('fr-FR')}
+                              {new Date(task.dueAt).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' })}
                             </span>
                           )}
                         </div>
