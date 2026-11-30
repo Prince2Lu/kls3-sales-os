@@ -16,6 +16,22 @@ export interface CalendarEvent {
   allDay: boolean
   /** Sales OS task id when the event was created from Sales OS (marker in DESCRIPTION) */
   salesOsTaskId: string | null
+  /** Event notes, without the Sales OS technical marker */
+  description: string | null
+  organizer: CalendarPerson | null
+  attendees: CalendarAttendee[]
+  url: string | null
+}
+
+export interface CalendarPerson {
+  name: string | null
+  email: string | null
+}
+
+export interface CalendarAttendee extends CalendarPerson {
+  /** ACCEPTED | DECLINED | TENTATIVE | NEEDS-ACTION | DELEGATED */
+  status: string | null
+  optional: boolean
 }
 
 interface IcsDate {
@@ -33,6 +49,9 @@ interface RawEvent {
   summary: string
   location: string | null
   description: string | null
+  organizer: CalendarPerson | null
+  attendees: CalendarAttendee[]
+  url: string | null
   status: string | null
   start: IcsDate
   end: IcsDate | null
@@ -116,6 +135,13 @@ function parseLine(line: string): { name: string; params: Record<string, string>
   return { name: rawName.toUpperCase(), params, value }
 }
 
+function personFrom(value: string, params: Record<string, string>): CalendarPerson {
+  const email = value.trim().replace(/^mailto:/i, '') || null
+  return { name: params.CN ? unescapeText(params.CN) : null, email: email && email.includes('@') ? email : null }
+}
+
+const SALES_OS_MARKER_LINE = /\n*SALESOS:rec[A-Za-z0-9]+\s*$/
+
 export function parseIcs(text: string): RawEvent[] {
   const events: RawEvent[] = []
   let current: Partial<RawEvent> | null = null
@@ -124,7 +150,7 @@ export function parseIcs(text: string): RawEvent[] {
   for (const line of unfold(text)) {
     if (!line) continue
     if (line === 'BEGIN:VEVENT') {
-      current = { exdates: [], rrule: null, recurrenceId: null, location: null, description: null, status: null, summary: '' }
+      current = { exdates: [], rrule: null, recurrenceId: null, location: null, description: null, organizer: null, attendees: [], url: null, status: null, summary: '' }
       depth = 0
       continue
     }
@@ -146,6 +172,15 @@ export function parseIcs(text: string): RawEvent[] {
       case 'SUMMARY': current.summary = unescapeText(value); break
       case 'LOCATION': current.location = unescapeText(value) || null; break
       case 'DESCRIPTION': current.description = unescapeText(value) || null; break
+      case 'URL': current.url = value.trim() || null; break
+      case 'ORGANIZER': current.organizer = personFrom(value, params); break
+      case 'ATTENDEE':
+        current.attendees!.push({
+          ...personFrom(value, params),
+          status: params.PARTSTAT?.toUpperCase() || null,
+          optional: params.ROLE?.toUpperCase() === 'OPT-PARTICIPANT',
+        })
+        break
       case 'STATUS': current.status = value.trim().toUpperCase(); break
       case 'DTSTART': current.start = parseIcsDate(value, params) ?? undefined; break
       case 'DTEND': current.end = parseIcsDate(value, params); break
@@ -268,6 +303,10 @@ export function eventsInWindow(raw: RawEvent[], from: Date, to: Date): CalendarE
       end: duration > 0 ? new Date(endMs).toISOString() : null,
       allDay: event.start.allDay,
       salesOsTaskId: event.description?.match(/SALESOS:(rec[A-Za-z0-9]+)/)?.[1] ?? null,
+      description: event.description?.replace(SALES_OS_MARKER_LINE, '').trim() || null,
+      organizer: event.organizer,
+      attendees: event.attendees,
+      url: event.url,
     })
   }
 

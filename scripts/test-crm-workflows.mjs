@@ -958,4 +958,39 @@ await test('Agenda externe: adresse copiée-collée tolérée et code de diagnos
   env.GOOGLE_CALENDAR_ICS_URL = 'pas une adresse'
   assert.equal((await external.getExternalCalendarEvents(from, to)).failures[0].code, 'ADRESSE_INVALIDE')
 })
+await test('Planning: grille par demi-heure, RDV qui se chevauchent côte à côte', async () => {
+  const layout = await load('lib/utils/planning-layout.ts')
+  const placed = layout.layoutDay([
+    { id: 'a', start: '2026-12-02T08:00:00Z', end: '2026-12-02T09:00:00Z', defaultMinutes: 60 }, // 09:00-10:00 Paris
+    { id: 'b', start: '2026-12-02T08:30:00Z', end: '2026-12-02T09:30:00Z', defaultMinutes: 60 }, // 09:30-10:30
+    { id: 'c', start: '2026-12-02T13:00:00Z', end: null, defaultMinutes: 30 }, // 14:00-14:30
+  ])
+  const byId = Object.fromEntries(placed.map((item) => [item.id, item]))
+  assert.equal(`${byId.a.startMin}-${byId.a.endMin}`, '540-600')
+  assert.equal(`${byId.a.column}/${byId.a.columns} ${byId.b.column}/${byId.b.columns}`, '0/2 1/2')
+  assert.equal(`${byId.c.startMin}-${byId.c.endMin} ${byId.c.columns}`, '840-870 1')
+  assert.equal(JSON.stringify(layout.visibleRange(placed)), JSON.stringify({ start: 480, end: 1200 }))
+  const early = layout.layoutDay([{ id: 'e', start: '2026-12-02T06:15:00Z', end: '2026-12-02T20:10:00Z', defaultMinutes: 60 }])
+  assert.equal(JSON.stringify(layout.visibleRange(early)), JSON.stringify({ start: 420, end: 1320 }))
+})
+await test('Agenda externe: invités, organisateur, lien et notes lus depuis le RDV', async () => {
+  const ics = await load('lib/calendar/ics.ts')
+  const text = [
+    'BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'UID:inv1', 'SUMMARY:Démo client',
+    'DTSTART:20261203T090000Z', 'DTEND:20261203T100000Z', 'LOCATION:Bureau',
+    'DESCRIPTION:Ordre du jour\\nPoint budget\\n\\nSALESOS:recABC123',
+    'ORGANIZER;CN=Eric:mailto:organisateur@example.test',
+    'ATTENDEE;CN="Jean Dupont";PARTSTAT=ACCEPTED:mailto:jean@example.test',
+    'ATTENDEE;ROLE=OPT-PARTICIPANT;PARTSTAT=NEEDS-ACTION:mailto:option@example.test',
+    'URL:https://meet.example.test/abc', 'END:VEVENT', 'END:VCALENDAR',
+  ].join('\r\n')
+  const [event] = ics.eventsInWindow(ics.parseIcs(text), new Date('2026-12-01T00:00:00Z'), new Date('2026-12-10T00:00:00Z'))
+  assert.equal(event.salesOsTaskId, 'recABC123')
+  assert.equal(event.description, 'Ordre du jour\nPoint budget')
+  assert.equal(JSON.stringify(event.organizer), JSON.stringify({ name: 'Eric', email: 'organisateur@example.test' }))
+  assert.equal(event.attendees.length, 2)
+  assert.equal(`${event.attendees[0].name}|${event.attendees[0].email}|${event.attendees[0].status}|${event.attendees[0].optional}`, 'Jean Dupont|jean@example.test|ACCEPTED|false')
+  assert.equal(`${event.attendees[1].name}|${event.attendees[1].optional}`, 'null|true')
+  assert.equal(event.url, 'https://meet.example.test/abc')
+})
 console.log(`${tests} CRM regression tests passed`)
