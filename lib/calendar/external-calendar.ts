@@ -91,6 +91,10 @@ async function withApiDetails(events: CalendarEvent[], owner: string, from: Date
   return mergeEventDetails(events, details)
 }
 
+function isCalendarAddress(email: string | null | undefined): boolean {
+  return Boolean(email && /@group\.calendar\.google\.com$/i.test(email))
+}
+
 export function mergeEventDetails(events: CalendarEvent[], details: GoogleEventDetails[]): CalendarEvent[] {
   const byOccurrence = new Map(details.map((detail) => [`${detail.iCalUID}|${detail.startMs}`, detail]))
   const byUid = new Map<string, GoogleEventDetails>()
@@ -100,7 +104,8 @@ export function mergeEventDetails(events: CalendarEvent[], details: GoogleEventD
     if (!detail) return event
     return {
       ...event,
-      organizer: detail.organizer ?? event.organizer,
+      // A shared calendar is its own organizer when nobody was invited: not a person, not shown
+      organizer: isCalendarAddress(detail.organizer?.email) ? event.organizer : detail.organizer ?? event.organizer,
       attendees: detail.attendees.length > 0 ? detail.attendees : event.attendees,
       description: event.description ?? cleanNotes(detail.description?.replace(/\n*SALESOS:rec[A-Za-z0-9]+\s*$/, '')),
       url: event.url ?? detail.meetLink,
