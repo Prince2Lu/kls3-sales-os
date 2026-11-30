@@ -374,6 +374,7 @@ export function RelationshipsClient({
                           <div>
                             Dernière interaction :{' '}
                             {new Date(relationship.lastInteraction).toLocaleDateString('fr-FR', {
+                              timeZone: 'Europe/Paris',
                               day: 'numeric',
                               month: 'short',
                             })}
@@ -386,6 +387,7 @@ export function RelationshipsClient({
                           <div>
                             Prochaine action :{' '}
                             {new Date(relationship.nextActionDueAt).toLocaleDateString('fr-FR', {
+                              timeZone: 'Europe/Paris',
                               day: 'numeric',
                               month: 'short',
                             })}
@@ -486,6 +488,7 @@ export function RelationshipsClient({
                       <div className="text-sm text-text-muted">
                         {relationship.lastInteraction
                           ? new Date(relationship.lastInteraction).toLocaleDateString('fr-FR', {
+                              timeZone: 'Europe/Paris',
                               day: 'numeric',
                               month: 'short',
                               year: 'numeric',

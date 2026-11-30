@@ -84,7 +84,7 @@ export async function importNotaryPilotAction(candidates: NotaryDirectoryCandida
   if (!businessLine) return { success: false, error: `La business line ${NOTARY_BUSINESS_LINE_CODE} n'existe pas.` }
 
   const batch = await createImportBatch({
-    name: `Pilote notaires — ${new Date().toLocaleDateString('fr-FR')}`,
+    name: `Pilote notaires — ${new Date().toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' })}`,
     source: 'Annuaires officiels des notaires — Grand Est',
     criteria: 'Offices principaux de 3 à 10 notaires · lot maximum 25 · email générique accepté',
     requestedCount: safeCandidates.length,
@@ -446,7 +446,7 @@ export async function importCsvAction(input: CsvImportInput) {
   if (!rows.length) return { success: false as const, error: 'Aucune ligne valide à importer.' }
 
   const batch = await createImportBatch({
-    name: `CSV — ${String(input.fileName || 'fichier').slice(0, 80)} — ${new Date().toLocaleDateString('fr-FR')}`,
+    name: `CSV — ${String(input.fileName || 'fichier').slice(0, 80)} — ${new Date().toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' })}`,
     source: 'Import CSV Sales OS',
     criteria: `BL ${planned.businessLineName} · ${rows.length} ligne(s) valide(s) · cibles de prospection : ${input.createTargets ? 'oui' : 'non'}`,
     requestedCount: plan.rows.length,

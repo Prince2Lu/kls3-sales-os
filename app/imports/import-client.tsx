@@ -144,7 +144,7 @@ export function ImportClient({ lastImport, importEnabled }: { lastImport: Import
         {!lastImport ? <p className="mt-2 text-sm text-muted-foreground">Aucun import réalisé.</p> : (
           <>
             <div className="mt-4 grid gap-3 text-sm sm:grid-cols-3 lg:grid-cols-6">
-              <div><span className="text-muted-foreground">Date</span><p className="font-medium">{new Date(lastImport.importedAt ?? lastImport.createdAt).toLocaleString('fr-FR')}</p></div>
+              <div><span className="text-muted-foreground">Date</span><p className="font-medium">{new Date(lastImport.importedAt ?? lastImport.createdAt).toLocaleString('fr-FR', { timeZone: 'Europe/Paris' })}</p></div>
               <div><span className="text-muted-foreground">Statut</span><p className="font-medium">{lastImport.status}</p></div>
               <div><span className="text-muted-foreground">Créées</span><p className="font-medium">{lastImport.companiesCreated}</p></div>
               <div><span className="text-muted-foreground">Mises à jour</span><p className="font-medium">{lastImport.companiesUpdated}</p></div>
@@ -153,7 +153,7 @@ export function ImportClient({ lastImport, importEnabled }: { lastImport: Import
             </div>
             {lastImport.rolledBackAt && (
               <p className="mt-4 rounded-lg bg-muted p-3 text-sm">
-                Lot annulé le {new Date(lastImport.rolledBackAt).toLocaleString('fr-FR')}.
+                Lot annulé le {new Date(lastImport.rolledBackAt).toLocaleString('fr-FR', { timeZone: 'Europe/Paris' })}.
                 {lastImport.rollbackSummary ? ` ${lastImport.rollbackSummary}` : ''}
               </p>
             )}

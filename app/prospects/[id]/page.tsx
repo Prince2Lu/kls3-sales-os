@@ -245,7 +245,7 @@ export default async function ProspectPage({ params }: ProspectPageProps) {
                     </div>
                     <div className="text-sm">
                       {new Date(opportunity.expectedCloseDate).toLocaleDateString(
-                        'fr-FR'
+                        'fr-FR', { timeZone: 'Europe/Paris' }
                       )}
                     </div>
                   </div>
@@ -267,12 +267,14 @@ export default async function ProspectPage({ params }: ProspectPageProps) {
                     <div className="text-sm text-text-muted">
                       Échéance :{' '}
                       {new Date(nextTask.dueAt).toLocaleDateString('fr-FR', {
+                        timeZone: 'Europe/Paris',
                         day: 'numeric',
                         month: 'long',
                         year: 'numeric',
                       })}
                       {' à '}
                       {new Date(nextTask.dueAt).toLocaleTimeString('fr-FR', {
+                        timeZone: 'Europe/Paris',
                         hour: '2-digit',
                         minute: '2-digit',
                       })}
@@ -344,6 +346,7 @@ export default async function ProspectPage({ params }: ProspectPageProps) {
                                 ? item.date
                                 : item.createdAt
                           ).toLocaleDateString('fr-FR', {
+                            timeZone: 'Europe/Paris',
                             day: '2-digit',
                             month: 'short',
                           })}
@@ -390,12 +393,14 @@ export default async function ProspectPage({ params }: ProspectPageProps) {
                                 <div className="text-xs text-text-muted">
                                   Échéance :{' '}
                                   {new Date(item.dueAt).toLocaleDateString('fr-FR', {
+                                    timeZone: 'Europe/Paris',
                                     day: 'numeric',
                                     month: 'long',
                                     year: 'numeric',
                                   })}
                                   {' à '}
                                   {new Date(item.dueAt).toLocaleTimeString('fr-FR', {
+                                    timeZone: 'Europe/Paris',
                                     hour: '2-digit',
                                     minute: '2-digit',
                                   })}

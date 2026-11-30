@@ -764,4 +764,17 @@ await test('Planning reschedule only moves the due date of a TODO task (#46)', a
   assert.equal((await tasks.rescheduleTaskAction('recT', '2026-12-02T09:00:00.000Z')).success, false)
   state.owner = 'Eric'; delete state.taskStatus
 })
+await test('dates and times from Airtable are shown in Paris time, not server UTC', async () => {
+  const dateUtils = await load('lib/utils/date.ts')
+  assert.equal(dateUtils.formatFrenchTime(new Date('2026-11-30T17:00:00.000Z')), '18:00')
+  assert.equal(dateUtils.formatFrenchTime(new Date('2026-07-01T22:15:00.000Z')), '00:15')
+  const { readFileSync } = await import('node:fs')
+  const pages = ['app/companies/[id]/page.tsx', 'app/contacts/[id]/page.tsx', 'app/prospects/[id]/page.tsx', 'app/relationships/[id]/page.tsx', 'app/cold-call/call-series.tsx']
+  for (const file of pages) {
+    const source = readFileSync(file, 'utf8')
+    for (const match of source.matchAll(/new Date\([^)]*\)\s*\.toLocale(?:Date|Time)?String\(([^)]*)\)/g)) {
+      assert.ok(match[1].includes('timeZone'), `${file}: ${match[0].slice(0, 60)} sans timeZone`)
+    }
+  }
+})
 console.log(`${tests} CRM regression tests passed`)

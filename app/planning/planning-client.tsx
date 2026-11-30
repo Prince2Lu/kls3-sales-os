@@ -77,6 +77,7 @@ function dateKey(date: Date) {
 
 function formatTime(value: string) {
   return new Date(value).toLocaleTimeString('fr-FR', {
+    timeZone: 'Europe/Paris',
     hour: '2-digit',
     minute: '2-digit',
   })

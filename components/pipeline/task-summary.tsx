@@ -41,6 +41,7 @@ export function TaskSummary({ tasks, compact = false }: TaskSummaryProps) {
           {nextTask.dueAt && (
             <span className="ml-1">
               {new Date(nextTask.dueAt).toLocaleDateString('fr-FR', {
+                timeZone: 'Europe/Paris',
                 day: 'numeric',
                 month: 'short',
               })}

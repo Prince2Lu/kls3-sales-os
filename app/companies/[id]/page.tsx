@@ -537,6 +537,7 @@ export default async function CompanyPage({ params }: CompanyPageProps) {
                               <span>
                                 Échéance :{' '}
                                 {new Date(task.dueAt).toLocaleString('fr-FR', {
+                                  timeZone: 'Europe/Paris',
                                   day: '2-digit',
                                   month: '2-digit',
                                   year: 'numeric',

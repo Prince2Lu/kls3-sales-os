@@ -56,7 +56,7 @@ export function RelationshipCard({
         {relationship.lastInteraction && (
           <div className="text-xs text-text-muted mb-2">
             Dernière interaction :{' '}
-            {new Date(relationship.lastInteraction).toLocaleDateString('fr-FR')}
+            {new Date(relationship.lastInteraction).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' })}
           </div>
         )}
 
@@ -76,7 +76,7 @@ export function RelationshipCard({
                 }`}
               >
                 {new Date(relationship.nextActionDueAt).toLocaleDateString(
-                  'fr-FR'
+                  'fr-FR', { timeZone: 'Europe/Paris' }
                 )}
               </span>
             )}

@@ -355,6 +355,7 @@ function OpportunityCard({
             {nextTask.dueAt && (
               <div>
                 {new Date(nextTask.dueAt).toLocaleDateString('fr-FR', {
+                  timeZone: 'Europe/Paris',
                   day: 'numeric',
                   month: 'short',
                 })}
