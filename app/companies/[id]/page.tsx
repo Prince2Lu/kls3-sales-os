@@ -428,26 +428,31 @@ export default async function CompanyPage({ params }: CompanyPageProps) {
                           key={activity.id}
                           className="p-3 rounded-lg border border-border bg-white/[0.02] space-y-1"
                         >
-                          <div className="flex flex-wrap items-center gap-2 text-sm">
-                            <Badge variant="muted">
-                              {getFrenchActivityType(activity.type)}
-                            </Badge>
-                            {activity.result && (
-                              <Badge variant="default">{activity.result}</Badge>
-                            )}
-                            <span className="text-text-muted text-xs">
-                              {new Date(activity.date).toLocaleString('fr-FR', {
-                                timeZone: 'Europe/Paris',
-                                day: '2-digit',
-                                month: '2-digit',
-                                year: 'numeric',
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              })}
-                            </span>
-                            <span className="text-text-muted text-xs">
-                              · {activity.owner}
-                            </span>
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2 text-sm min-w-0">
+                              <Badge variant="muted">
+                                {getFrenchActivityType(activity.type)}
+                              </Badge>
+                              {activity.result && (
+                                <Badge variant="default">{activity.result}</Badge>
+                              )}
+                              <span className="text-text-muted text-xs">
+                                {new Date(activity.date).toLocaleString('fr-FR', {
+                                  timeZone: 'Europe/Paris',
+                                  day: '2-digit',
+                                  month: '2-digit',
+                                  year: 'numeric',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </span>
+                              <span className="text-text-muted text-xs">
+                                · {activity.owner}
+                              </span>
+                            </div>
+                            <div className="shrink-0">
+                              <EditActivityButton activity={activity} />
+                            </div>
                           </div>
 
                           {activityContact && (
@@ -459,7 +464,6 @@ export default async function CompanyPage({ params }: CompanyPageProps) {
                             </Link>
                           )}
 
-                          <EditActivityButton activity={activity} />
                           {activity.notes && (
                             <div className="text-sm whitespace-pre-wrap">
                               {activity.notes}
