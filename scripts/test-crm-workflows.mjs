@@ -15,7 +15,7 @@ async function load(entry, mocks = {}, globals = {}) {
     } }],
   })
   const module = { exports: {} }
-  vm.runInNewContext(result.outputFiles[0].text, { module, exports: module.exports, require, console, Date, Intl, Set, Map, URL, state, ...globals })
+  vm.runInNewContext(result.outputFiles[0].text, { module, exports: module.exports, require, console, Date, Intl, Set, Map, URL, TextDecoder, TextEncoder, Uint8Array, state, ...globals })
   return module.exports
 }
 const state = { owner: 'Eric', created: [], updated: [], invalidations: [], activity: null }
@@ -809,7 +809,7 @@ await test('Agenda externe: désactivé sans URL, erreur propre sans fuite de l�
   const logs = []
   const env = { GOOGLE_CALENDAR_ICS_URL: '' }
   const fakeConsole = { ...console, error: (line) => logs.push(line), warn: (line) => logs.push(line), info: () => {} }
-  let reply = { ok: true, status: 200, text: async () => sampleIcs }
+  let reply = { ok: true, status: 200, text: async () => sampleIcs, arrayBuffer: async () => new TextEncoder().encode(sampleIcs).buffer }
   const external = await load('lib/calendar/external-calendar.ts', {}, {
     process: { env }, console: fakeConsole, AbortSignal, fetch: async () => reply,
   })
@@ -818,9 +818,9 @@ await test('Agenda externe: désactivé sans URL, erreur propre sans fuite de l�
   env.GOOGLE_CALENDAR_ICS_URL = 'https://calendar.google.com/calendar/ical/secret-token/basic.ics'
   const ok = await external.getExternalCalendarEvents(from, to)
   assert.equal(ok.status, 'ok'); assert.ok(ok.events.length >= 4)
-  reply = { ok: false, status: 404, text: async () => '' }
+  reply = { ok: false, status: 404, text: async () => '', arrayBuffer: async () => new TextEncoder().encode('').buffer }
   assert.equal((await external.getExternalCalendarEvents(from, to)).status, 'error')
-  reply = { ok: true, status: 200, text: async () => '<html>login</html>' }
+  reply = { ok: true, status: 200, text: async () => '<html>login</html>', arrayBuffer: async () => new TextEncoder().encode('<html>login</html>').buffer }
   assert.equal((await external.getExternalCalendarEvents(from, to)).status, 'error')
   assert.ok(logs.length >= 2); assert.ok(logs.every((line) => !line.includes('secret-token')))
 })
@@ -843,7 +843,7 @@ await test('Agenda externe: un agenda Google par personne, un agenda en panne n�
   let failing = ''
   const external = await load('lib/calendar/external-calendar.ts', {}, {
     process: { env }, console: fakeConsole, AbortSignal,
-    fetch: async (url) => url.includes(failing) && failing ? { ok: false, status: 500, text: async () => '' } : { ok: true, status: 200, text: async () => sampleIcs },
+    fetch: async (url) => url.includes(failing) && failing ? { ok: false, status: 500, text: async () => '', arrayBuffer: async () => new TextEncoder().encode('').buffer } : { ok: true, status: 200, text: async () => sampleIcs, arrayBuffer: async () => new TextEncoder().encode(sampleIcs).buffer },
   })
   assert.equal(external.externalCalendarSources(env).map((source) => source.owner).join(','), 'Eric,Lilian')
   assert.equal(external.externalCalendarSources({ GOOGLE_CALENDAR_ICS_URL_JEAN_PIERRE: 'https://x' })[0].owner, 'Jean Pierre')
@@ -943,7 +943,7 @@ await test('Agenda externe: adresse copiée-collée tolérée et code de diagnos
   const calls = []
   const external = await load('lib/calendar/external-calendar.ts', {}, {
     process: { env }, console: { ...console, error: () => {} }, AbortSignal, URL,
-    fetch: async (url) => { calls.push(url); return status === 200 ? { ok: true, status, text: async () => sampleIcs } : { ok: false, status, text: async () => '' } },
+    fetch: async (url) => { calls.push(url); return status === 200 ? { ok: true, status, text: async () => sampleIcs, arrayBuffer: async () => new TextEncoder().encode(sampleIcs).buffer } : { ok: false, status, text: async () => '', arrayBuffer: async () => new TextEncoder().encode('').buffer } },
   })
   assert.equal(external.normalizeCalendarUrl('webcal://x.test/a.ics'), 'https://x.test/a.ics')
   assert.equal(external.normalizeCalendarUrl('http://x.test/a.ics'), null)
@@ -992,5 +992,30 @@ await test('Agenda externe: invités, organisateur, lien et notes lus depuis le 
   assert.equal(`${event.attendees[0].name}|${event.attendees[0].email}|${event.attendees[0].status}|${event.attendees[0].optional}`, 'Jean Dupont|jean@example.test|ACCEPTED|false')
   assert.equal(`${event.attendees[1].name}|${event.attendees[1].optional}`, 'null|true')
   assert.equal(event.url, 'https://meet.example.test/abc')
+})
+await test('Planning: accents réparés, notes Google lisibles (HTML, bloc Meet) et invités lus via l’API', async () => {
+  const ics = await load('lib/calendar/ics.ts')
+  assert.equal(ics.repairMojibake('DÃ©couverte â\u0080\u0094 Ã©change'), 'Découverte — échange')
+  assert.equal(ics.repairMojibake('Déjà correct — oui'), 'Déjà correct — oui')
+  const html = 'Bonjour&nbsp;Maître,<br><br>Ordre du jour :<ul><li>point 1</li><li>point 2</li></ul><a href="https://x.test">https://x.test</a>\n\n-::~:~::~:~:~:~::~:~::-\nRejoindre avec Google Meet : https://meet.google.com/abc-defg-hij\n-::~:~::~:~:~:~::~:~::-'
+  assert.equal(ics.cleanNotes(html), 'Bonjour Maître,\n\nOrdre du jour :\n• point 1\n• point 2\nhttps://x.test')
+  assert.equal(ics.meetLink(html), 'https://meet.google.com/abc-defg-hij')
+  assert.equal(ics.cleanNotes('Ligne 1\nLigne 2'), 'Ligne 1\nLigne 2')
+  const feed = ['BEGIN:VCALENDAR', 'BEGIN:VEVENT', 'UID:abc@google.com', 'SUMMARY:CafÃ© dÃ©couverte', 'DTSTART:20261203T090000Z', 'DTEND:20261203T100000Z', 'DESCRIPTION:Notes', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n')
+  const [event] = ics.eventsInWindow(ics.parseIcs(feed), new Date('2026-12-01T00:00:00Z'), new Date('2026-12-10T00:00:00Z'))
+  assert.equal(event.title, 'Café découverte')
+  const external = await load('lib/calendar/external-calendar.ts', {}, { process: { env: {} }, console: { ...console, error: () => {} }, AbortSignal, URL, TextDecoder })
+  const [merged] = external.mergeEventDetails([event], [{
+    iCalUID: 'abc@google.com', startMs: Date.parse('2026-12-03T09:00:00Z'),
+    organizer: { name: 'Eric', email: 'eric@example.test' },
+    attendees: [{ name: 'Jean', email: 'jean@example.test', status: 'ACCEPTED', optional: false }],
+    description: '<b>autre</b>', meetLink: 'https://meet.google.com/xyz',
+  }])
+  assert.equal(merged.organizer.name, 'Eric')
+  assert.equal(merged.attendees.length, 1)
+  assert.equal(merged.description, 'Notes') // iCal notes kept
+  assert.equal(merged.url, 'https://meet.google.com/xyz')
+  const [untouched] = external.mergeEventDetails([event], [])
+  assert.equal(untouched.attendees.length, 0)
 })
 console.log(`${tests} CRM regression tests passed`)

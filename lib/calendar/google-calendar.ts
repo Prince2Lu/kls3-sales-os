@@ -114,3 +114,70 @@ export async function patchEvent(account: ServiceAccount, event: GoogleEvent, in
 export async function deleteEvent(account: ServiceAccount, event: GoogleEvent): Promise<void> {
   await api(account, 'DELETE', `/calendars/${encodeURIComponent(event.calendarId)}/events/${encodeURIComponent(event.id)}`)
 }
+
+/** Invitees, organizer and notes of one event occurrence, read with the API (the secret iCal address leaves them out). */
+export interface GoogleEventDetails {
+  iCalUID: string
+  /** Start instant in ms (all-day: midnight UTC of the date) */
+  startMs: number
+  organizer: { name: string | null; email: string | null } | null
+  attendees: { name: string | null; email: string | null; status: string | null; optional: boolean }[]
+  description: string | null
+  meetLink: string | null
+}
+
+interface ApiPerson { email?: string; displayName?: string; responseStatus?: string; optional?: boolean; resource?: boolean }
+interface ApiEvent {
+  iCalUID?: string
+  status?: string
+  start?: { dateTime?: string; date?: string }
+  organizer?: ApiPerson
+  attendees?: ApiPerson[]
+  description?: string
+  hangoutLink?: string
+}
+
+const RESPONSE_STATUS: Record<string, string> = {
+  accepted: 'ACCEPTED', declined: 'DECLINED', tentative: 'TENTATIVE', needsAction: 'NEEDS-ACTION',
+}
+
+/** Occurrences between two instants (recurrences expanded), at most 5 pages of 250. */
+export async function listEventDetails(account: ServiceAccount, calendarId: string, from: Date, to: Date): Promise<GoogleEventDetails[]> {
+  const details: GoogleEventDetails[] = []
+  let pageToken: string | undefined
+  for (let page = 0; page < 5; page += 1) {
+    const query = new URLSearchParams({
+      timeMin: from.toISOString(),
+      timeMax: to.toISOString(),
+      singleEvents: 'true',
+      maxResults: '250',
+      fields: 'nextPageToken,items(iCalUID,status,start,organizer,attendees,description,hangoutLink)',
+    })
+    if (pageToken) query.set('pageToken', pageToken)
+    const response = await api(account, 'GET', `/calendars/${encodeURIComponent(calendarId)}/events?${query}`)
+    const data = (await response.json()) as { items?: ApiEvent[]; nextPageToken?: string }
+    for (const item of data.items ?? []) {
+      if (!item.iCalUID || item.status === 'cancelled') continue
+      const start = item.start?.dateTime ?? (item.start?.date ? `${item.start.date}T00:00:00Z` : null)
+      if (!start) continue
+      details.push({
+        iCalUID: item.iCalUID,
+        startMs: Date.parse(start),
+        organizer: item.organizer ? { name: item.organizer.displayName || null, email: item.organizer.email || null } : null,
+        attendees: (item.attendees ?? [])
+          .filter((person) => !person.resource)
+          .map((person) => ({
+            name: person.displayName || null,
+            email: person.email || null,
+            status: (person.responseStatus && RESPONSE_STATUS[person.responseStatus]) || null,
+            optional: Boolean(person.optional),
+          })),
+        description: item.description || null,
+        meetLink: item.hangoutLink || null,
+      })
+    }
+    pageToken = data.nextPageToken
+    if (!pageToken) break
+  }
+  return details
+}

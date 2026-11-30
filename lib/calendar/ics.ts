@@ -142,13 +142,64 @@ function personFrom(value: string, params: Record<string, string>): CalendarPers
 
 const SALES_OS_MARKER_LINE = /\n*SALESOS:rec[A-Za-z0-9]+\s*$/
 
+/**
+ * Repair UTF-8 text that was read as Latin-1 somewhere upstream ("DÃ©couverte" → "Découverte").
+ * Only applied when the text looks double-encoded and re-decodes as valid UTF-8; anything else is left as is.
+ */
+export function repairMojibake(text: string): string {
+  if (!/[Â-ô][\u0080-¿]/.test(text)) return text
+  const bytes = new Uint8Array(text.length)
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index)
+    if (code > 0xff) return text
+    bytes[index] = code
+  }
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    return text
+  }
+}
+
+const HTML_ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }
+/** Google's "Join with Google Meet" block, between two -::~:~::~ separator lines */
+const MEET_BLOCK = /-::~[:~]*::-[\s\S]*?(?:-::~[:~]*::-|$)/g
+
+/** Readable notes: Google stores descriptions as HTML and appends a Meet block; keep only the text written by people. */
+export function cleanNotes(raw: string | null | undefined): string | null {
+  if (!raw) return null
+  let text = raw.replace(/\r\n?/g, '\n').replace(MEET_BLOCK, '')
+  if (/<\/?[a-z][^>]*>/i.test(text)) {
+    text = text
+      .replace(/\n/g, ' ')
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<li[^>]*>/gi, '\n• ')
+      .replace(/<\/li>/gi, '')
+      .replace(/<\/(p|div|ul|ol|h[1-6])>/gi, '\n')
+      .replace(/<[^>]+>/g, '')
+  }
+  text = text
+    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCodePoint(parseInt(code, 16)))
+    .replace(/&([a-z]+);/gi, (match, name) => HTML_ENTITIES[name.toLowerCase()] ?? match)
+    .replace(/[ \t ]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+  return text.trim() || null
+}
+
+/** First Google Meet / visio link found in raw notes (used when the event has no URL). */
+export function meetLink(raw: string | null | undefined): string | null {
+  return raw?.match(/https:\/\/meet\.google\.com\/[a-z0-9-]+/i)?.[0] ?? null
+}
+
 export function parseIcs(text: string): RawEvent[] {
   const events: RawEvent[] = []
   let current: Partial<RawEvent> | null = null
   let depth = 0 // nested components inside VEVENT (VALARM)
 
-  for (const line of unfold(text)) {
-    if (!line) continue
+  for (const rawLine of unfold(text)) {
+    if (!rawLine) continue
+    const line = repairMojibake(rawLine)
     if (line === 'BEGIN:VEVENT') {
       current = { exdates: [], rrule: null, recurrenceId: null, location: null, description: null, organizer: null, attendees: [], url: null, status: null, summary: '' }
       depth = 0
@@ -303,10 +354,10 @@ export function eventsInWindow(raw: RawEvent[], from: Date, to: Date): CalendarE
       end: duration > 0 ? new Date(endMs).toISOString() : null,
       allDay: event.start.allDay,
       salesOsTaskId: event.description?.match(/SALESOS:(rec[A-Za-z0-9]+)/)?.[1] ?? null,
-      description: event.description?.replace(SALES_OS_MARKER_LINE, '').trim() || null,
+      description: cleanNotes(event.description?.replace(SALES_OS_MARKER_LINE, '')),
       organizer: event.organizer,
       attendees: event.attendees,
-      url: event.url,
+      url: event.url || meetLink(event.description),
     })
   }
 
