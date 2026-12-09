@@ -1042,4 +1042,19 @@ await test('Filtres : une business line sans aucune donnée (ex. EC) reste propo
   }
   assert.ok(!readFileSync('app/cold-call/cold-call-board.tsx', 'utf8').includes('activeBusinessLines'))
 })
+await test('Kanban : les menus/modales des cartes sont hors de la carte déplaçable (espace dans Notes ne lance plus un déplacement)', async () => {
+  const { readFileSync } = await import('node:fs')
+  for (const file of ['app/cold-call/cold-call-column.tsx', 'app/pipeline/kanban-column.tsx']) {
+    const src = readFileSync(file, 'utf8')
+    const listenersAt = src.indexOf('{...listeners}')
+    const cardEnd = src.indexOf('</Card>', listenersAt)
+    const closeDraggable = src.indexOf('</div>', cardEnd)
+    const portal = src.indexOf('<BodyPortal>', cardEnd)
+    assert.ok(listenersAt > 0 && cardEnd > listenersAt, file)
+    assert.ok(closeDraggable > cardEnd && portal > closeDraggable, `${file}: draggable div closes before BodyPortal`)
+    assert.ok(src.indexOf('<CreateTaskModal') > portal, `${file}: CreateTaskModal inside BodyPortal`)
+    assert.equal(/<[A-Z]\w*(Modal|Menu)\b/.test(src.slice(listenersAt, portal)), false, `${file}: no modal inside the draggable card`)
+  }
+  assert.ok(readFileSync('components/ui/body-portal.tsx', 'utf8').includes('createPortal(children, document.body)'))
+})
 console.log(`${tests} CRM regression tests passed`)
