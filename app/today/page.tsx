@@ -186,6 +186,7 @@ export default async function TodayPage(props: {
   // Multi-channel: cold call, email, LinkedIn, referrals, etc.
   const PRE_RDV_STATUSES: CallStatus[] = [
     'À appeler',
+    'LinkedIn',
     'À rappeler',
     'Email Flow',
     'Échange',

@@ -117,6 +117,7 @@ export type ValueEventStatus = 'PENDING' | 'CONFIRMED' | 'PAID' | 'CANCELLED'
 // DECISION: Keep Lilian's familiar UI labels (legacy values remain primary)
 export type ProspectingStatus =
   | 'À appeler'        // To be contacted (any channel) - Lilian's familiar label
+  | 'LinkedIn'         // LinkedIn connection request sent, waiting for acceptance
   | 'À rappeler'       // Scheduled follow-up (any channel) - Lilian's familiar label
   | 'Email Flow'       // In automated/manual sequence - Lilian's familiar label
   | 'Échange'          // Real two-way exchange, still prospecting

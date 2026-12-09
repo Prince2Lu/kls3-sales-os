@@ -1020,6 +1020,17 @@ await test('Planning: accents réparés, notes Google lisibles (HTML, bloc Meet)
   const [untouched] = external.mergeEventDetails([event], [])
   assert.equal(untouched.attendees.length, 0)
 })
+await test('prospecting: LinkedIn status sits between À appeler and À rappeler, stays out of the call queue', async () => {
+  const mapper = await load('lib/prospecting/status-mapper.ts')
+  const active = mapper.getActiveProspectingStatuses()
+  assert.equal(active.indexOf('LinkedIn'), active.indexOf('À appeler') + 1)
+  assert.equal(active.indexOf('À rappeler'), active.indexOf('LinkedIn') + 1)
+  const rules = await load('lib/prospecting/conversion-rules.ts')
+  assert.equal(rules.shouldMoveToExchangeAfterConversation('LinkedIn'), true)
+  const linkedIn = { id: 'li', companyId: 'c-li', contactId: 'p-li', businessLineId: 'bl', owner: 'Lilian', callStatus: 'LinkedIn',
+    opportunityId: null, archived: false, createdAt: '2026-12-01T09:00:00Z', updatedAt: '2026-12-01T09:00:00Z' }
+  assert.equal(callQueue.buildCallQueue({ targets: [linkedIn], tasks: [], activities: [], signals: [], now: new Date('2026-12-09T10:00:00Z') }).length, 0)
+})
 await test('Filtres : une business line sans aucune donnée (ex. EC) reste proposée', async () => {
   const { readFileSync } = await import('node:fs')
   const filter = await load('lib/utils/business-line-filter.ts')
