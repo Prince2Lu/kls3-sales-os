@@ -22,6 +22,7 @@ import type {
 } from '@/types/domain'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
+import { BodyPortal } from '@/components/ui/body-portal'
 import Link from 'next/link'
 import { OpportunityQuickView } from './opportunity-quick-view'
 import { ContactInfo } from '@/components/pipeline/contact-info'
@@ -317,6 +318,7 @@ function DraggableCard({
   }
 
   return (
+    <>
     <div ref={setNodeRef} style={style} {...attributes} {...listeners}>
       <Card
         className="cursor-grab active:cursor-grabbing hover:border-accent/50 transition-all"
@@ -421,6 +423,10 @@ function DraggableCard({
           </div>
         </div>
       </Card>
+    </div>
+
+      {/* Menus/modals live outside the draggable card (see BodyPortal) */}
+      <BodyPortal>
 
       {/* Call Result Menu */}
       {showCallMenu && (
@@ -459,6 +465,7 @@ function DraggableCard({
           onCancel={() => setShowStageMenu(false)}
         />
       )}
-    </div>
+      </BodyPortal>
+    </>
   )
 }

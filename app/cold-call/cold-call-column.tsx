@@ -14,6 +14,7 @@ import {
 import { CSS } from '@dnd-kit/utilities'
 import type { ColdCallTarget, Company, Contact, BusinessLine, ActivityResult, Owner, Activity, Task } from '@/types/domain'
 import { Card } from '@/components/ui/card'
+import { BodyPortal } from '@/components/ui/body-portal'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import Link from 'next/link'
@@ -332,6 +333,7 @@ function TargetCard({ target, company, contact, businessLine, activities, tasks,
   const openTasksCount = tasks.filter(t => t.status === 'TODO').length
 
   return (
+    <>
     <div
       ref={setNodeRef}
       style={style}
@@ -447,6 +449,10 @@ function TargetCard({ target, company, contact, businessLine, activities, tasks,
           </div>
         </div>
       </Card>
+    </div>
+
+      {/* Menus/modals live outside the draggable card (see BodyPortal) */}
+      <BodyPortal>
 
       {/* Call Result Menu */}
       {showCallMenu && (
@@ -508,6 +514,7 @@ function TargetCard({ target, company, contact, businessLine, activities, tasks,
           onCancel={() => setShowRemoveModal(false)}
         />
       )}
-    </div>
+      </BodyPortal>
+    </>
   )
 }
