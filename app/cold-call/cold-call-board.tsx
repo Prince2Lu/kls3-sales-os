@@ -106,17 +106,7 @@ export function ColdCallBoard({
     [businessLines]
   )
 
-  // Filter Business Lines for dropdown: only BLs present in active targets
-  // (All BLs needed for badge display, but only active BLs for filtering)
-  const targetBusinessLineIds = useMemo(
-    () => new Set(targets.map((t) => t.businessLineId)),
-    [targets]
-  )
-
-  const activeBusinessLines = useMemo(
-    () => businessLines.filter((bl) => targetBusinessLineIds.has(bl.id)),
-    [businessLines, targetBusinessLineIds]
-  )
+  // Dropdown lists every active Business Line, even one with no target yet (e.g. a new line).
 
   const companiesMap = useMemo(
     () => Object.fromEntries(companies.map((c) => [c.id, c])),
@@ -423,7 +413,7 @@ export function ColdCallBoard({
             className="px-3 py-1 bg-card-bg border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-accent"
           >
             <option value="">Toutes</option>
-            {activeBusinessLines.map((bl) => (
+            {businessLines.map((bl) => (
               <option key={bl.id} value={bl.id}>
                 {businessLineLabel(bl)}
               </option>

@@ -1031,4 +1031,15 @@ await test('prospecting: LinkedIn status sits between À appeler and À rappeler
     opportunityId: null, archived: false, createdAt: '2026-12-01T09:00:00Z', updatedAt: '2026-12-01T09:00:00Z' }
   assert.equal(callQueue.buildCallQueue({ targets: [linkedIn], tasks: [], activities: [], signals: [], now: new Date('2026-12-09T10:00:00Z') }).length, 0)
 })
+await test('Filtres : une business line sans aucune donnée (ex. EC) reste proposée', async () => {
+  const { readFileSync } = await import('node:fs')
+  const filter = await load('lib/utils/business-line-filter.ts')
+  const options = filter.businessLineFilterOptions([{ id: 'recFI', name: 'FI' }, { id: 'recEC', name: 'EC' }])
+  assert.equal(options.map((o) => o.label).join('|'), 'Toutes|FI|EC')
+  assert.equal(options[2].value, 'recEC')
+  for (const file of ['app/companies/companies-client.tsx', 'app/contacts/contacts-client.tsx', 'app/prospects/prospects-client.tsx']) {
+    assert.ok(readFileSync(file, 'utf8').includes('businessLineFilterOptions(businessLines)'), file)
+  }
+  assert.ok(!readFileSync('app/cold-call/cold-call-board.tsx', 'utf8').includes('activeBusinessLines'))
+})
 console.log(`${tests} CRM regression tests passed`)
