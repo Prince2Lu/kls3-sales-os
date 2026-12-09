@@ -12,7 +12,8 @@ import { useViewPersistence } from '@/lib/hooks/use-view-persistence'
 import { normalizeSearchValue, combineSearchValues } from '@/lib/utils/search'
 import { compareStringsAsc, compareStringsDesc } from '@/lib/utils/sorting'
 import { getBusinessLineNames } from '@/lib/utils/business-lines'
-import { extractUniqueValues, extractUniqueArrayValues, isValueStillValid } from '@/lib/utils/faceted-filters'
+import { businessLineFilterOptions } from '@/lib/utils/business-line-filter'
+import { extractUniqueValues, isValueStillValid } from '@/lib/utils/faceted-filters'
 import type { Contact, Company, Opportunity, BusinessLine } from '@/types/domain'
 import { getCallablePhone } from '@/lib/utils/contact-phone'
 
@@ -111,17 +112,10 @@ export function ContactsClient({
   // FACETED FILTER OPTIONS
 
   // Business Line options (derived after applying Company + Job Title)
-  const businessLineOptions = useMemo(() => {
-    const filtered = applyFiltersExcept('businessLine')
-    const availableIds = extractUniqueArrayValues(filtered, (c) => c.businessLineIds)
-
-    return [
-      { value: '', label: 'Toutes' },
-      ...businessLines
-        .filter((bl) => availableIds.includes(bl.id))
-        .map((bl) => ({ value: bl.id, label: bl.name }))
-    ]
-  }, [contactData, selectedCompany, selectedJobTitle, businessLines])
+  const businessLineOptions = useMemo(
+    () => businessLineFilterOptions(businessLines),
+    [businessLines]
+  )
 
   // Company options (derived after applying Business Line + Job Title)
   const companyOptions = useMemo(() => {
