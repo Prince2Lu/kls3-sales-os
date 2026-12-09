@@ -26,6 +26,7 @@ import type { ProspectingStatus } from '@/types/domain'
 export function getActiveProspectingStatuses(): readonly ProspectingStatus[] {
   return [
     'À appeler',
+    'LinkedIn',
     'À rappeler',
     'Email Flow',
     'Mauvais numéro',
@@ -41,6 +42,7 @@ export function getActiveProspectingStatuses(): readonly ProspectingStatus[] {
 export function getAllProspectingStatuses(): readonly ProspectingStatus[] {
   return [
     'À appeler',
+    'LinkedIn',
     'À rappeler',
     'Email Flow',
     'Mauvais numéro',

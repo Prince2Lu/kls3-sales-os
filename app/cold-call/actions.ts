@@ -56,6 +56,7 @@ export async function updateColdCallStatus(
         // Status only: no TASK is created for callbacks.
         break
 
+      case 'LinkedIn':
       case 'Email Flow':
       case 'Échange':
       case 'Qualifié':

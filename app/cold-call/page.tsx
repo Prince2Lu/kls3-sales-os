@@ -54,6 +54,7 @@ export default async function ColdCallPage(props: {
 
   const activeProspectingStatuses = new Set([
     'À appeler',
+    'LinkedIn',
     'À rappeler',
     'Email Flow',
     'Échange',

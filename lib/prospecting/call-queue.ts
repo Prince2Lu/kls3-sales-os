@@ -43,7 +43,7 @@ export interface CallQueueItem {
   taskId: string | null
 }
 
-/** Statuses worth a phone call. Email Flow, wrong number and refusals are left out. */
+/** Statuses worth a phone call. LinkedIn (connection request pending), Email Flow, wrong number and refusals are left out. */
 const CALLABLE_STATUSES = new Set(['À appeler', 'À rappeler', 'Échange', 'Qualifié'])
 const CALL_TASK_TYPES = new Set(['CALL', 'FOLLOW_UP'])
 const CAMPAIGN_WINDOW_DAYS = 14

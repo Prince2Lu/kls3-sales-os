@@ -67,6 +67,7 @@ export default async function CompanyPage({ params }: CompanyPageProps) {
 
     const activeProspectingStatuses = new Set([
       'À appeler',
+      'LinkedIn',
       'À rappeler',
       'Email Flow',
       'Échange',

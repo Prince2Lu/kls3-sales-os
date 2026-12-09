@@ -96,10 +96,10 @@ export function getConvertedProspectingStatus(result: ActivityResult): 'RDV book
  *
  * RÈGLE MÉTIER:
  * - Une conversation reste en prospection (aucune Opportunity).
- * - Elle fait avancer une cible pas encore en échange : À appeler, À rappeler, Email Flow.
+ * - Elle fait avancer une cible pas encore en échange : À appeler, LinkedIn, À rappeler, Email Flow.
  * - Elle ne fait jamais reculer une cible déjà Échange, Qualifié, RDV booké ou Converti,
  *   et ne réactive pas silencieusement une cible Mauvais numéro / Pas intéressé.
  */
 export function shouldMoveToExchangeAfterConversation(status: ProspectingStatus): boolean {
-  return status === 'À appeler' || status === 'À rappeler' || status === 'Email Flow'
+  return status === 'À appeler' || status === 'LinkedIn' || status === 'À rappeler' || status === 'Email Flow'
 }

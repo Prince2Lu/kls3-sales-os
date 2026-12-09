@@ -56,6 +56,7 @@ const VIEW_STORAGE_KEY = 'kls3.prospecting.view'
 // RDV booké and Converti are exit states kept in history/Airtable but hidden from Cold Call.
 const CALL_STATUSES: CallStatus[] = [
   'À appeler',
+  'LinkedIn',
   'À rappeler',
   'Email Flow',
   'Échange',
