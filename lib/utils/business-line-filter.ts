@@ -111,3 +111,18 @@ export function buildUrlWithBusinessLine(
   if (!code) return basePath
   return `${basePath}?businessLine=${code}`
 }
+
+/**
+ * Options of the Business Line filter on list pages (Entreprises, Contacts,
+ * Opportunités). Every active line is listed, even one with no record yet,
+ * so a new line (e.g. EC) can be selected as soon as it exists in Airtable.
+ * The other filters stay faceted.
+ */
+export function businessLineFilterOptions(
+  businessLines: Pick<BusinessLine, 'id' | 'name'>[]
+): Array<{ value: string; label: string }> {
+  return [
+    { value: '', label: 'Toutes' },
+    ...businessLines.map((bl) => ({ value: bl.id, label: bl.name })),
+  ]
+}

@@ -1020,4 +1020,15 @@ await test('Planning: accents réparés, notes Google lisibles (HTML, bloc Meet)
   const [untouched] = external.mergeEventDetails([event], [])
   assert.equal(untouched.attendees.length, 0)
 })
+await test('Filtres : une business line sans aucune donnée (ex. EC) reste proposée', async () => {
+  const { readFileSync } = await import('node:fs')
+  const filter = await load('lib/utils/business-line-filter.ts')
+  const options = filter.businessLineFilterOptions([{ id: 'recFI', name: 'FI' }, { id: 'recEC', name: 'EC' }])
+  assert.equal(options.map((o) => o.label).join('|'), 'Toutes|FI|EC')
+  assert.equal(options[2].value, 'recEC')
+  for (const file of ['app/companies/companies-client.tsx', 'app/contacts/contacts-client.tsx', 'app/prospects/prospects-client.tsx']) {
+    assert.ok(readFileSync(file, 'utf8').includes('businessLineFilterOptions(businessLines)'), file)
+  }
+  assert.ok(!readFileSync('app/cold-call/cold-call-board.tsx', 'utf8').includes('activeBusinessLines'))
+})
 console.log(`${tests} CRM regression tests passed`)

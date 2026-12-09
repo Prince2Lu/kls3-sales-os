@@ -11,6 +11,7 @@ import { FilterToolbar } from '@/components/ui/filter-toolbar'
 import { useViewPersistence } from '@/lib/hooks/use-view-persistence'
 import { normalizeSearchValue, combineSearchValues } from '@/lib/utils/search'
 import { compareStringsAsc, compareStringsDesc, compareNumbersDesc, compareNumbersAsc, compareDatesAsc } from '@/lib/utils/sorting'
+import { businessLineFilterOptions } from '@/lib/utils/business-line-filter'
 import { extractUniqueValues, isValueStillValid } from '@/lib/utils/faceted-filters'
 import type { Opportunity, BusinessLine, Company, Contact, Task, Stage, Owner, Priority } from '@/types/domain'
 
@@ -109,17 +110,10 @@ export function ProspectsClient({
   // FACETED FILTER OPTIONS
 
   // Business Line options (derived after applying Stage + Owner + Priority)
-  const businessLineOptions = useMemo(() => {
-    const filtered = applyFiltersExcept('businessLine')
-    const availableIds = extractUniqueValues(filtered, (opp) => opp.businessLineId)
-
-    return [
-      { value: '', label: 'Toutes' },
-      ...businessLines
-        .filter((bl) => availableIds.includes(bl.id))
-        .map((bl) => ({ value: bl.id, label: bl.name }))
-    ]
-  }, [opportunities, selectedStage, selectedOwner, selectedPriority, businessLines])
+  const businessLineOptions = useMemo(
+    () => businessLineFilterOptions(businessLines),
+    [businessLines]
+  )
 
   // Stage options (derived after applying Business Line + Owner + Priority)
   const stageOptions = useMemo(() => {

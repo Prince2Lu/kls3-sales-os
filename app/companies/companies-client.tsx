@@ -12,7 +12,8 @@ import { useViewPersistence } from '@/lib/hooks/use-view-persistence'
 import { normalizeSearchValue } from '@/lib/utils/search'
 import { compareStringsAsc, compareStringsDesc, compareNumbersAsc, compareNumbersDesc } from '@/lib/utils/sorting'
 import { getCompanyBusinessLines, getBusinessLineNames } from '@/lib/utils/business-lines'
-import { extractUniqueValues, extractUniqueArrayValues, isValueStillValid } from '@/lib/utils/faceted-filters'
+import { businessLineFilterOptions } from '@/lib/utils/business-line-filter'
+import { extractUniqueValues, isValueStillValid } from '@/lib/utils/faceted-filters'
 import type { Company, Contact, Opportunity, BusinessLine } from '@/types/domain'
 
 interface CompaniesClientProps {
@@ -112,17 +113,10 @@ export function CompaniesClient({
   // FACETED FILTER OPTIONS
 
   // Business Line options (derived after applying City + Industry)
-  const businessLineOptions = useMemo(() => {
-    const filtered = applyFiltersExcept('businessLine')
-    const availableIds = extractUniqueArrayValues(filtered, (c) => c.businessLineIds)
-
-    return [
-      { value: '', label: 'Toutes' },
-      ...businessLines
-        .filter((bl) => availableIds.includes(bl.id))
-        .map((bl) => ({ value: bl.id, label: bl.name }))
-    ]
-  }, [companyData, selectedCity, selectedIndustry, businessLines])
+  const businessLineOptions = useMemo(
+    () => businessLineFilterOptions(businessLines),
+    [businessLines]
+  )
 
   // City options (derived after applying Business Line + Industry)
   const cityOptions = useMemo(() => {
