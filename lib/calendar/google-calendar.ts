@@ -4,6 +4,7 @@
 // No SDK dependency: JWT signed with node:crypto, REST calls with fetch.
 
 import { createSign } from 'node:crypto'
+import { cleanNotes, meetLink, repairMojibake, zonedWallToUtc, type CalendarAttendee, type CalendarEvent, type CalendarPerson } from './ics'
 
 const TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const API = 'https://www.googleapis.com/calendar/v3'
@@ -130,54 +131,124 @@ interface ApiPerson { email?: string; displayName?: string; responseStatus?: str
 interface ApiEvent {
   iCalUID?: string
   status?: string
+  summary?: string
+  location?: string
   start?: { dateTime?: string; date?: string }
+  end?: { dateTime?: string; date?: string }
   organizer?: ApiPerson
   attendees?: ApiPerson[]
   description?: string
   hangoutLink?: string
+  extendedProperties?: { private?: Record<string, string> }
 }
 
 const RESPONSE_STATUS: Record<string, string> = {
   accepted: 'ACCEPTED', declined: 'DECLINED', tentative: 'TENTATIVE', needsAction: 'NEEDS-ACTION',
 }
 
-/** Occurrences between two instants (recurrences expanded), at most 5 pages of 250. */
-export async function listEventDetails(account: ServiceAccount, calendarId: string, from: Date, to: Date): Promise<GoogleEventDetails[]> {
-  const details: GoogleEventDetails[] = []
+/** Raw occurrences between two instants (recurrences expanded, cancelled left out), at most 5 pages of 250. */
+async function listApiEvents(account: ServiceAccount, calendarId: string, from: Date, to: Date): Promise<ApiEvent[]> {
+  const events: ApiEvent[] = []
   let pageToken: string | undefined
   for (let page = 0; page < 5; page += 1) {
     const query = new URLSearchParams({
       timeMin: from.toISOString(),
       timeMax: to.toISOString(),
       singleEvents: 'true',
+      orderBy: 'startTime',
       maxResults: '250',
-      fields: 'nextPageToken,items(iCalUID,status,start,organizer,attendees,description,hangoutLink)',
+      fields: 'nextPageToken,items(iCalUID,status,summary,location,start,end,organizer,attendees,description,hangoutLink,extendedProperties)',
     })
     if (pageToken) query.set('pageToken', pageToken)
     const response = await api(account, 'GET', `/calendars/${encodeURIComponent(calendarId)}/events?${query}`)
     const data = (await response.json()) as { items?: ApiEvent[]; nextPageToken?: string }
     for (const item of data.items ?? []) {
-      if (!item.iCalUID || item.status === 'cancelled') continue
-      const start = item.start?.dateTime ?? (item.start?.date ? `${item.start.date}T00:00:00Z` : null)
-      if (!start) continue
-      details.push({
-        iCalUID: item.iCalUID,
-        startMs: Date.parse(start),
-        organizer: item.organizer ? { name: item.organizer.displayName || null, email: item.organizer.email || null } : null,
-        attendees: (item.attendees ?? [])
-          .filter((person) => !person.resource)
-          .map((person) => ({
-            name: person.displayName || null,
-            email: person.email || null,
-            status: (person.responseStatus && RESPONSE_STATUS[person.responseStatus]) || null,
-            optional: Boolean(person.optional),
-          })),
-        description: item.description || null,
-        meetLink: item.hangoutLink || null,
-      })
+      if (item.iCalUID && item.status !== 'cancelled') events.push(item)
     }
     pageToken = data.nextPageToken
     if (!pageToken) break
+  }
+  return events
+}
+
+function person(item: ApiPerson | undefined): CalendarPerson | null {
+  return item ? { name: item.displayName || null, email: item.email || null } : null
+}
+
+function attendees(item: ApiEvent): CalendarAttendee[] {
+  return (item.attendees ?? [])
+    .filter((entry) => !entry.resource)
+    .map((entry) => ({
+      ...person(entry)!,
+      status: (entry.responseStatus && RESPONSE_STATUS[entry.responseStatus]) || null,
+      optional: Boolean(entry.optional),
+    }))
+}
+
+/** All-day dates ("2026-12-18") start at midnight Paris time, like the iCal reader. */
+function apiInstant(value: { dateTime?: string; date?: string } | undefined): { ms: number; allDay: boolean } | null {
+  if (value?.dateTime) {
+    const ms = Date.parse(value.dateTime)
+    return Number.isNaN(ms) ? null : { ms, allDay: false }
+  }
+  const match = value?.date?.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!match) return null
+  return { ms: zonedWallToUtc({ y: Number(match[1]), m: Number(match[2]), d: Number(match[3]), h: 0, mi: 0, s: 0 }, 'Europe/Paris'), allDay: true }
+}
+
+const SALES_OS_MARKER_LINE = /\n*SALESOS:rec[A-Za-z0-9]+\s*$/
+
+/** Google event → Planning event, same shape as the iCal reader (id = UID + start). */
+export function apiEventToCalendarEvent(item: ApiEvent): CalendarEvent | null {
+  const start = apiInstant(item.start)
+  if (!item.iCalUID || !start) return null
+  const end = apiInstant(item.end)
+  const description = item.description ?? null
+  const salesOsTaskId = item.extendedProperties?.private?.salesOsTaskId
+    ?? description?.match(/SALESOS:(rec[A-Za-z0-9]+)/)?.[1]
+    ?? null
+  const organizer = person(item.organizer)
+  return {
+    id: `${item.iCalUID}|${start.ms}`,
+    uid: item.iCalUID,
+    title: repairMojibake(item.summary?.trim() || '') || 'Sans titre',
+    location: item.location ? repairMojibake(item.location) : null,
+    start: new Date(start.ms).toISOString(),
+    end: end && end.ms > start.ms ? new Date(end.ms).toISOString() : null,
+    allDay: start.allDay,
+    salesOsTaskId,
+    description: cleanNotes(description ? repairMojibake(description.replace(SALES_OS_MARKER_LINE, '')) : null),
+    // A shared calendar is its own organizer when nobody was invited: not a person, not shown
+    organizer: organizer?.email && /@group\.calendar\.google\.com$/i.test(organizer.email) ? null : organizer,
+    attendees: attendees(item),
+    url: item.hangoutLink || meetLink(description),
+  }
+}
+
+/**
+ * Events of a calendar shared with the service account, read live with the API (Planning).
+ * Unlike the secret iCal address, Google serves changes here within seconds.
+ */
+export async function listCalendarEvents(account: ServiceAccount, calendarId: string, from: Date, to: Date): Promise<CalendarEvent[]> {
+  return (await listApiEvents(account, calendarId, from, to))
+    .map(apiEventToCalendarEvent)
+    .filter((event): event is CalendarEvent => event !== null)
+}
+
+/** Invitees, organizer and notes of each occurrence (used to enrich the iCal fallback). */
+export async function listEventDetails(account: ServiceAccount, calendarId: string, from: Date, to: Date): Promise<GoogleEventDetails[]> {
+  const details: GoogleEventDetails[] = []
+  for (const item of await listApiEvents(account, calendarId, from, to)) {
+    const start = item.start?.dateTime ?? (item.start?.date ? `${item.start.date}T00:00:00Z` : null)
+    if (!start) continue
+    details.push({
+      iCalUID: item.iCalUID!,
+      startMs: Date.parse(start),
+      organizer: person(item.organizer),
+      attendees: attendees(item),
+      description: item.description || null,
+      meetLink: item.hangoutLink || null,
+    })
   }
   return details
 }

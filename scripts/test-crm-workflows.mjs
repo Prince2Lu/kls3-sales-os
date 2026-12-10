@@ -1057,4 +1057,52 @@ await test('Kanban : les menus/modales des cartes sont hors de la carte déplaç
   }
   assert.ok(readFileSync('components/ui/body-portal.tsx', 'utf8').includes('createPortal(children, document.body)'))
 })
+await test('Agenda externe : lu en direct par l’API Google quand le compte de service y a accès, iCal en secours', async () => {
+  const { generateKeyPairSync } = await import('node:crypto')
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } })
+  const env = {
+    GOOGLE_CALENDAR_ICS_URL: 'https://calendar.google.com/calendar/ical/live-secret/basic.ics', GOOGLE_CALENDAR_OWNER: 'Eric',
+    GOOGLE_CALENDAR_ID: 'kls3@group.calendar.google.com',
+    GOOGLE_SERVICE_ACCOUNT_JSON: JSON.stringify({ client_email: 'sales-os@test.iam.gserviceaccount.com', private_key: privateKey }),
+  }
+  const items = [
+    { iCalUID: 'new@google.com', summary: 'D. Sacco : petit dej Metz', start: { dateTime: '2026-12-18T08:15:00+01:00' }, end: { dateTime: '2026-12-18T11:00:00+01:00' },
+      organizer: { email: 'kls3@group.calendar.google.com' }, description: 'Notes' },
+    { iCalUID: 'allday@google.com', summary: 'Salon', start: { date: '2026-12-21' }, end: { date: '2026-12-22' } },
+    { iCalUID: 'salesos@google.com', summary: 'RDV — Jean', start: { dateTime: '2026-12-02T09:00:00Z' }, end: { dateTime: '2026-12-02T10:00:00Z' },
+      description: 'Démo\n\nSALESOS:recT9', extendedProperties: { private: { salesOsTaskId: 'recT9' } },
+      attendees: [{ email: 'jean@x.fr', displayName: 'Jean', responseStatus: 'accepted' }, { email: 'salle@r.fr', resource: true }] },
+    { iCalUID: 'gone@google.com', status: 'cancelled', start: { dateTime: '2026-12-03T09:00:00Z' } },
+  ]
+  let apiDown = false
+  const calls = []
+  const fetch = async (url) => {
+    calls.push(url)
+    if (url.includes('oauth2')) return { ok: true, status: 200, json: async () => ({ access_token: 'tok', expires_in: 3600 }) }
+    if (url.includes('googleapis.com/calendar')) return apiDown ? { ok: false, status: 403, json: async () => ({}) } : { ok: true, status: 200, json: async () => ({ items }) }
+    return { ok: true, status: 200, text: async () => sampleIcs, arrayBuffer: async () => new TextEncoder().encode(sampleIcs).buffer }
+  }
+  const logs = []
+  const external = await load('lib/calendar/external-calendar.ts', {}, {
+    process: { env }, console: { ...console, error: (line) => logs.push(line), info: () => {} }, AbortSignal, URL, URLSearchParams, Buffer, fetch,
+  })
+  const from = new Date('2026-11-30T00:00:00Z'); const to = new Date('2026-12-31T00:00:00Z')
+  const live = await external.getExternalCalendarEvents(from, to)
+  assert.equal(live.status, 'ok')
+  assert.equal(calls.some((url) => url.includes('live-secret')), false) // iCal not read when the API works
+  assert.equal(live.events.length, 3)
+  const sacco = live.events.find((event) => event.uid === 'new@google.com')
+  assert.equal(sacco.start, '2026-12-18T07:15:00.000Z'); assert.equal(sacco.end, '2026-12-18T10:00:00.000Z')
+  assert.equal(sacco.owner, 'Eric'); assert.equal(sacco.organizer, null); assert.equal(sacco.allDay, false)
+  const allDay = live.events.find((event) => event.uid === 'allday@google.com')
+  assert.equal(allDay.allDay, true); assert.equal(allDay.start, '2026-12-20T23:00:00.000Z')
+  const fromSalesOs = live.events.find((event) => event.uid === 'salesos@google.com')
+  assert.equal(fromSalesOs.salesOsTaskId, 'recT9'); assert.equal(fromSalesOs.description, 'Démo')
+  assert.equal(fromSalesOs.attendees.length, 1); assert.equal(fromSalesOs.attendees[0].status, 'ACCEPTED')
+  apiDown = true
+  const fallback = await external.getExternalCalendarEvents(from, to)
+  assert.equal(fallback.status, 'ok'); assert.ok(fallback.events.length >= 4)
+  assert.ok(calls.some((url) => url.includes('live-secret')))
+  assert.ok(logs.every((line) => !line.includes('secret') && !line.includes('kls3@group')))
+})
 console.log(`${tests} CRM regression tests passed`)
