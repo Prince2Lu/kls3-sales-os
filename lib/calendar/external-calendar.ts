@@ -5,7 +5,7 @@
 
 import { logger } from '@/lib/observability/logger'
 import { cleanNotes, eventsInWindow, parseIcs, type CalendarEvent } from './ics'
-import { listEventDetails, readServiceAccount, type GoogleEventDetails } from './google-calendar'
+import { listCalendarEvents, listEventDetails, readServiceAccount, type GoogleEventDetails } from './google-calendar'
 import { calendarIdForOwner } from './meeting-sync'
 
 export interface ExternalCalendarEvent extends CalendarEvent {
@@ -115,7 +115,30 @@ export function mergeEventDetails(events: CalendarEvent[], details: GoogleEventD
 
 type SourceResult = { events: ExternalCalendarEvent[] } | { code: string }
 
+function withOwner(events: CalendarEvent[], owner: string): ExternalCalendarEvent[] {
+  return events.map((event) => ({ ...event, id: `${owner}|${event.id}`, owner }))
+}
+
+/**
+ * Live read with the API when the person's calendar is shared with the service account
+ * (GOOGLE_CALENDAR_ID[_<PRENOM>]): a new or moved RDV shows at the next page load.
+ * Google refreshes the secret iCal address only every few hours, so it is the fallback.
+ */
+async function readSourceLive(source: CalendarSource, from: Date, to: Date): Promise<ExternalCalendarEvent[] | null> {
+  const account = readServiceAccount()
+  const calendarId = calendarIdForOwner(source.owner)
+  if (!account || !calendarId) return null
+  try {
+    return withOwner(await listCalendarEvents(account, calendarId, from, to), source.owner)
+  } catch (error) {
+    logger.error('external_calendar_live_failed', { owner: source.owner, message: error instanceof Error ? error.message : 'unknown' })
+    return null
+  }
+}
+
 async function readSource(source: CalendarSource, from: Date, to: Date): Promise<SourceResult> {
+  const live = await readSourceLive(source, from, to)
+  if (live) return { events: live }
   const url = normalizeCalendarUrl(source.url)
   if (!url) {
     logger.error('external_calendar_invalid_url', { owner: source.owner })
@@ -139,12 +162,7 @@ async function readSource(source: CalendarSource, from: Date, to: Date): Promise
     }
     const parsed = eventsInWindow(parseIcs(text), from, to)
     const enriched = await withApiDetails(parsed, source.owner, from, to)
-    const events = enriched.map((event) => ({
-      ...event,
-      id: `${source.owner}|${event.id}`,
-      owner: source.owner,
-    }))
-    return { events }
+    return { events: withOwner(enriched, source.owner) }
   } catch (error) {
     const name = error instanceof Error ? error.name : 'unknown'
     logger.error('external_calendar_error', { owner: source.owner, message: name })

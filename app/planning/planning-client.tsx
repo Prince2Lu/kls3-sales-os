@@ -793,7 +793,7 @@ export function PlanningClient({ items, externalStatus, externalFailures = [] }:
             <div className="text-sm font-medium">Agenda externe</div>
             <p className="text-xs text-text-muted mt-1">
               {externalStatus === 'ok' &&
-                'Les rendez-vous marqués « Agenda » viennent des agendas Google de l’équipe, en lecture seule (mise à jour toutes les 5 minutes). Créez ou déplacez-les dans Google Agenda ou Thunderbird.'}
+                'Les rendez-vous marqués « Agenda » viennent des agendas Google de l’équipe, en lecture seule, relus à chaque ouverture du Planning. Créez ou déplacez-les dans Google Agenda ou Thunderbird.'}
               {externalStatus === 'error' &&
                 'Un agenda externe est momentanément indisponible. Les tâches Sales OS et les autres agendas restent affichés ; réessayez dans quelques minutes.'}
               {externalStatus === 'error' && externalFailures.length > 0 && (
